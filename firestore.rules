@@ -69,5 +69,13 @@ service cloud.firestore {
     match /wedding_quest_riddles/{riddleId} {
       allow read, write: if true;
     }
+    match /awareness_meta/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    match /awareness_content/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
   }
 }

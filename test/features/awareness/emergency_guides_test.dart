@@ -160,6 +160,13 @@ void main() {
 
     expect(find.text('Test Passed!'), findsOneWidget);
     expect(find.text('Retake Test'), findsOneWidget);
-    expect(container.read(awarenessProvider).completedGuideIds, contains(guide.id));
+    expect(
+      find.text(
+        'Sign in to your account to save this completion and unlock badges across devices.',
+      ),
+      findsOneWidget,
+    );
+    expect(container.read(awarenessProvider).completedGuideIds,
+        isNot(contains(guide.id)));
   });
 }

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_strings.dart';
-import '../../data/emergency_guides_data.dart';
-import '../../data/emergency_science_data.dart';
 import '../../domain/emergency_guide_model.dart';
 
 class EmergencyScienceScreen extends ConsumerWidget {
@@ -16,19 +14,23 @@ class EmergencyScienceScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final awarenessState = ref.watch(awarenessProvider);
+    final contentState = ref.watch(awarenessContentProvider);
     final s = AwarenessStrings(awarenessState.language);
-    final localizedGuide = getEmergencyGuides(awarenessState.language)
+    final localizedGuide = contentState
+        .guidesFor(awarenessState.language)
         .firstWhere((g) => g.id == guide.id, orElse: () => guide);
-    final science = getEmergencyScience(
+    final science = contentState.scienceFor(
       guide.id,
       awarenessState.language,
       depth: awarenessState.scienceDepth,
     );
-    final clinicalRef = getEmergencyScience(
-      guide.id,
-      awarenessState.language,
-      depth: ScienceDepth.clinical,
-    )?.reference;
+    final clinicalRef = contentState
+        .scienceFor(
+          guide.id,
+          awarenessState.language,
+          depth: ScienceDepth.clinical,
+        )
+        ?.reference;
 
     if (science == null) {
       return Scaffold(

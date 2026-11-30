@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_readiness.dart';
 import '../../data/awareness_strings.dart';
-import '../../data/emergency_science_quizzes.dart';
 import '../../domain/emergency_guide_model.dart';
 
 class EmergencyQuizScreen extends ConsumerStatefulWidget {
@@ -21,12 +20,14 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
   int? _selectedOption;
   int _correctCount = 0;
   bool _isFinished = false;
+  bool _needsSignInToSave = false;
 
   List<EmergencyQuizQuestion> get _allQuestions {
     final lang = ref.read(awarenessProvider).language;
+    final content = ref.read(awarenessContentProvider);
     return [
       ...widget.guide.quizzes,
-      ...getScienceQuizzes(widget.guide.id, lang),
+      ...content.scienceQuizzesFor(widget.guide.id, lang),
     ];
   }
 
@@ -41,7 +42,7 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
     });
   }
 
-  void _nextQuestion() {
+  Future<void> _nextQuestion() async {
     final questions = _allQuestions;
     if (_currentIndex < questions.length - 1) {
       setState(() {
@@ -50,12 +51,22 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
       });
     } else {
       final passedAll = _correctCount == questions.length;
+      bool needsSignIn = false;
       if (passedAll) {
-        ref
+        final saved = await ref
             .read(awarenessProvider.notifier)
-            .markGuideCompleted(widget.guide.id);
+            .markGuideCompleted(
+              widget.guide.id,
+              score: _correctCount,
+              totalQuestions: questions.length,
+            );
+        needsSignIn = !saved;
       }
-      setState(() => _isFinished = true);
+      if (!mounted) return;
+      setState(() {
+        _isFinished = true;
+        _needsSignInToSave = needsSignIn;
+      });
     }
   }
 
@@ -73,9 +84,10 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final lang = ref.watch(awarenessProvider).language;
+    final content = ref.watch(awarenessContentProvider);
     final questions = [
       ...widget.guide.quizzes,
-      ...getScienceQuizzes(widget.guide.id, lang),
+      ...content.scienceQuizzesFor(widget.guide.id, lang),
     ];
     final total = questions.length;
     final s = AwarenessStrings(lang);
@@ -366,6 +378,24 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
                       ),
                     ],
                   ),
+                ),
+              ),
+            ],
+            if (passedAll && _needsSignInToSave) ...[
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: primary.withValues(alpha: 0.35)),
+                ),
+                child: Text(
+                  state.language == AwarenessLanguage.hi
+                      ? 'बैज और प्रगति सहेजने के लिए कृपया अपने खाते में साइन इन करें।'
+                      : 'Sign in to your account to save this completion and unlock badges across devices.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: primary),
+                  textAlign: TextAlign.center,
                 ),
               ),
             ],

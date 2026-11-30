@@ -4,7 +4,6 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_readiness.dart';
 import '../../data/awareness_strings.dart';
-import '../../data/emergency_guides_data.dart';
 import '../../domain/emergency_guide_model.dart';
 import 'cpr_metronome_screen.dart';
 import 'emergency_guide_detail_screen.dart';
@@ -29,8 +28,9 @@ class HealthAwarenessScreen extends HookConsumerWidget {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final awarenessState = ref.watch(awarenessProvider);
+    final contentState = ref.watch(awarenessContentProvider);
     final s = AwarenessStrings(awarenessState.language);
-    final guides = getEmergencyGuides(awarenessState.language);
+    final guides = contentState.guidesFor(awarenessState.language);
     final searchController = useTextEditingController();
     final searchQuery = useState('');
 

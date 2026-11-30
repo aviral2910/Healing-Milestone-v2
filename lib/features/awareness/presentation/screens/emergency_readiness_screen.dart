@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_readiness.dart';
-import '../../data/emergency_guides_data.dart';
 import '../../domain/emergency_guide_model.dart';
 import 'emergency_guide_detail_screen.dart';
 
@@ -15,10 +14,11 @@ class EmergencyReadinessScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final state = ref.watch(awarenessProvider);
+    final contentState = ref.watch(awarenessContentProvider);
     final lang = state.language;
     final isHi = lang == AwarenessLanguage.hi;
 
-    final guides = getEmergencyGuides(lang);
+    final guides = contentState.guidesFor(lang);
     final total = guides.length;
     final completed = state.completedGuideIds.length;
     final progress = total > 0 ? completed / total : 0.0;

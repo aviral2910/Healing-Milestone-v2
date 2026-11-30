@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_strings.dart';
-import '../../data/emergency_science_quizzes.dart';
 import '../../domain/emergency_guide_model.dart';
 import 'cpr_metronome_screen.dart';
 import 'emergency_quiz_screen.dart';
@@ -19,10 +18,11 @@ class EmergencyGuideDetailScreen extends ConsumerWidget {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final awarenessState = ref.watch(awarenessProvider);
+    final contentState = ref.watch(awarenessContentProvider);
     final s = AwarenessStrings(awarenessState.language);
     final isCompleted = awarenessState.completedGuideIds.contains(guide.id);
     final totalQuizCount = guide.quizzes.length +
-        getScienceQuizzes(guide.id, awarenessState.language).length;
+        contentState.scienceQuizzesFor(guide.id, awarenessState.language).length;
 
     return Scaffold(
       appBar: AppBar(

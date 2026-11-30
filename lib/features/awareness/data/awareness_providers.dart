@@ -1,7 +1,13 @@
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../../core/network/api_client.dart';
+import '../domain/emergency_guide_model.dart';
+import 'awareness_content_repository.dart';
+import 'emergency_science_data.dart';
 
 enum AwarenessLanguage {
   en,
@@ -82,10 +88,49 @@ class AwarenessNotifier extends Notifier<AwarenessState> {
   static const _keyLanguage = 'awareness_language';
   static const _keyScienceDepth = 'awareness_science_depth';
 
+  StreamSubscription<User?>? _authSub;
+
   @override
   AwarenessState build() {
+    ref.onDispose(() => _authSub?.cancel());
     _loadFromPrefs();
+    _listenAuthChanges();
     return const AwarenessState();
+  }
+
+  void _listenAuthChanges() {
+    try {
+      _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+        _syncUserProgress(user);
+      });
+    } catch (_) {
+      // Ignore in widget tests where Firebase is not initialized
+    }
+  }
+
+  Future<void> _syncUserProgress(User? user) async {
+    if (user == null) {
+      state = state.copyWith(completedGuideIds: const {});
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = '${_keyCompletedGuides}_${user.uid}';
+    final cached = prefs.getStringList(cacheKey) ?? [];
+    state = state.copyWith(completedGuideIds: cached.toSet());
+
+    try {
+      final api = ref.read(apiClientProvider);
+      final res = await api.dio.get('/api/awareness/progress');
+      final raw = res.data?['completedGuideIds'];
+      if (raw is List) {
+        final ids = raw.map((e) => e.toString()).toSet();
+        state = state.copyWith(completedGuideIds: ids);
+        await prefs.setStringList(cacheKey, ids.toList());
+      }
+    } catch (_) {
+      // Offline or API error: keep cached user progress
+    }
   }
 
   (String, String) _detectLocaleDefault() {
@@ -110,17 +155,35 @@ class AwarenessNotifier extends Notifier<AwarenessState> {
     final (defaultNum, defaultRegion) = _detectLocaleDefault();
     final savedNumber = prefs.getString(_keyEmergencyNumber) ?? defaultNum;
     final savedRegion = prefs.getString(_keyEmergencyRegion) ?? defaultRegion;
-    final savedGuides = prefs.getStringList(_keyCompletedGuides) ?? [];
     final savedLang = prefs.getString(_keyLanguage) ?? 'en';
     final savedDepth = prefs.getString(_keyScienceDepth) ?? 'simple';
+
+    Set<String> initialCompleted = const {};
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        initialCompleted =
+            (prefs.getStringList('${_keyCompletedGuides}_${currentUser.uid}') ??
+                    [])
+                .toSet();
+      }
+    } catch (_) {}
+
     state = state.copyWith(
       emergencyNumber: savedNumber,
       emergencyRegionCode: savedRegion,
-      completedGuideIds: savedGuides.toSet(),
+      completedGuideIds: initialCompleted,
       language: savedLang == 'hi' ? AwarenessLanguage.hi : AwarenessLanguage.en,
       scienceDepth:
           savedDepth == 'clinical' ? ScienceDepth.clinical : ScienceDepth.simple,
     );
+
+    try {
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser != null) {
+        await _syncUserProgress(currentUser);
+      }
+    } catch (_) {}
   }
 
   Future<void> setEmergencyRegion(String number, String regionCode) async {
@@ -148,18 +211,137 @@ class AwarenessNotifier extends Notifier<AwarenessState> {
     );
   }
 
-  Future<void> markGuideCompleted(String guideId) async {
-    if (state.completedGuideIds.contains(guideId)) return;
-    final updated = {...state.completedGuideIds, guideId};
-    state = state.copyWith(completedGuideIds: updated);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_keyCompletedGuides, updated.toList());
+  Future<bool> markGuideCompleted(
+    String guideId, {
+    int? score,
+    int? totalQuestions,
+  }) async {
+    User? currentUser;
+    try {
+      currentUser = FirebaseAuth.instance.currentUser;
+    } catch (_) {}
+    if (currentUser == null) return false;
+
+    try {
+      final api = ref.read(apiClientProvider);
+      final res = await api.dio.post(
+        '/api/awareness/progress/complete',
+        data: {
+          'guideId': guideId,
+          'score': score ?? 1,
+          'totalQuestions': totalQuestions ?? 1,
+        },
+      );
+      final raw = res.data?['completedGuideIds'];
+      final updated = raw is List
+          ? raw.map((e) => e.toString()).toSet()
+          : {...state.completedGuideIds, guideId};
+      state = state.copyWith(completedGuideIds: updated);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        '${_keyCompletedGuides}_${currentUser.uid}',
+        updated.toList(),
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }
 
 final awarenessProvider =
     NotifierProvider<AwarenessNotifier, AwarenessState>(() {
   return AwarenessNotifier();
+});
+
+class AwarenessContentState {
+  final AwarenessContentBundle en;
+  final AwarenessContentBundle hi;
+  final int? justUpdatedVersion;
+
+  const AwarenessContentState({
+    required this.en,
+    required this.hi,
+    this.justUpdatedVersion,
+  });
+
+  List<EmergencyGuide> guidesFor(AwarenessLanguage lang) =>
+      lang == AwarenessLanguage.hi ? hi.guides : en.guides;
+
+  EmergencyScienceInfo? scienceFor(
+    String guideId,
+    AwarenessLanguage lang, {
+    ScienceDepth depth = ScienceDepth.simple,
+  }) {
+    final bundle = lang == AwarenessLanguage.hi ? hi : en;
+    final map =
+        depth == ScienceDepth.clinical ? bundle.scienceClinical : bundle.scienceSimple;
+    return map[guideId];
+  }
+
+  List<EmergencyQuizQuestion> scienceQuizzesFor(
+    String guideId,
+    AwarenessLanguage lang,
+  ) {
+    final bundle = lang == AwarenessLanguage.hi ? hi : en;
+    return bundle.scienceQuizzes[guideId] ?? const [];
+  }
+
+  AwarenessContentState copyWith({
+    AwarenessContentBundle? en,
+    AwarenessContentBundle? hi,
+    int? justUpdatedVersion,
+    bool clearUpdateNotice = false,
+  }) {
+    return AwarenessContentState(
+      en: en ?? this.en,
+      hi: hi ?? this.hi,
+      justUpdatedVersion: clearUpdateNotice
+          ? null
+          : (justUpdatedVersion ?? this.justUpdatedVersion),
+    );
+  }
+}
+
+class AwarenessContentNotifier extends Notifier<AwarenessContentState> {
+  @override
+  AwarenessContentState build() {
+    _initAndSync();
+    return AwarenessContentState(
+      en: AwarenessContentBundle.bundled(AwarenessLanguage.en),
+      hi: AwarenessContentBundle.bundled(AwarenessLanguage.hi),
+    );
+  }
+
+  Future<void> _initAndSync() async {
+    final cachedEn =
+        await AwarenessContentRepository.loadCached(AwarenessLanguage.en);
+    final cachedHi =
+        await AwarenessContentRepository.loadCached(AwarenessLanguage.hi);
+    state = state.copyWith(en: cachedEn, hi: cachedHi);
+
+    final res = await AwarenessContentRepository.syncIfNeeded();
+    if (res.updated) {
+      final freshEn =
+          await AwarenessContentRepository.loadCached(AwarenessLanguage.en);
+      final freshHi =
+          await AwarenessContentRepository.loadCached(AwarenessLanguage.hi);
+      state = state.copyWith(
+        en: freshEn,
+        hi: freshHi,
+        justUpdatedVersion: res.version,
+      );
+    }
+  }
+
+  void dismissUpdateNotice() {
+    state = state.copyWith(clearUpdateNotice: true);
+  }
+}
+
+final awarenessContentProvider =
+    NotifierProvider<AwarenessContentNotifier, AwarenessContentState>(() {
+  return AwarenessContentNotifier();
 });
 
 Future<void> launchEmergencyDialer(BuildContext context, String number) async {

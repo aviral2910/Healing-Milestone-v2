@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_strings.dart';
-import '../../data/emergency_guides_data.dart';
 import '../../domain/emergency_guide_model.dart';
 import 'cpr_metronome_screen.dart';
 
@@ -90,10 +89,11 @@ class _HandsFreeGuideScreenState extends ConsumerState<HandsFreeGuideScreen> {
   Future<void> _speakCurrent([AwarenessLanguage? overrideLang]) async {
     if (!mounted) return;
     final lang = overrideLang ?? ref.read(awarenessProvider).language;
-    final localizedGuide = getEmergencyGuides(lang).firstWhere(
-      (g) => g.id == widget.guide.id,
-      orElse: () => widget.guide,
-    );
+    final localizedGuide =
+        ref.read(awarenessContentProvider).guidesFor(lang).firstWhere(
+              (g) => g.id == widget.guide.id,
+              orElse: () => widget.guide,
+            );
     await _tts.speak(localizedGuide.steps[_currentIndex].voicePrompt);
   }
 
@@ -140,11 +140,12 @@ class _HandsFreeGuideScreenState extends ConsumerState<HandsFreeGuideScreen> {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
     final awarenessState = ref.watch(awarenessProvider);
+    final contentState = ref.watch(awarenessContentProvider);
     final s = AwarenessStrings(awarenessState.language);
-    final guide = getEmergencyGuides(awarenessState.language).firstWhere(
-      (g) => g.id == widget.guide.id,
-      orElse: () => widget.guide,
-    );
+    final guide = contentState.guidesFor(awarenessState.language).firstWhere(
+          (g) => g.id == widget.guide.id,
+          orElse: () => widget.guide,
+        );
     final step = guide.steps[_currentIndex];
     final total = guide.steps.length;
     final emergencyNumber = awarenessState.emergencyNumber;
