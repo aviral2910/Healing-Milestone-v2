@@ -15,6 +15,7 @@ import '../../../../features/settings/presentation/screens/settings_screen.dart'
 import '../../../../core/presentation/widgets/user_badge.dart';
 import '../../../../shared/widgets/qr_share_preview.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
+import '../../../awareness/presentation/screens/vehicle_qr_screen.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({Key? key}) : super(key: key);
@@ -423,6 +424,33 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                       ),
                                     ),
                                     icon: const Icon(Icons.share),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                AspectRatio(
+                                  aspectRatio: 1,
+                                  child: IconButton(
+                                    tooltip: 'My Vehicle QR',
+                                    onPressed: () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              const VehicleQrScreen(),
+                                        ),
+                                      );
+                                    },
+                                    style: IconButton.styleFrom(
+                                      backgroundColor: theme.colorScheme.primary
+                                          .withValues(alpha: 0.15),
+                                      foregroundColor:
+                                          theme.colorScheme.primary,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.directions_car_outlined,
+                                    ),
                                   ),
                                 ),
                               ],

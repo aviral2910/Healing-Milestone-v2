@@ -13,8 +13,9 @@ import '../providers/medical_vault_providers.dart';
 import 'package:intl/intl.dart';
 
 class TrendsTab extends ConsumerStatefulWidget {
+  final Widget? topWidget;
   final Widget? bottomWidget;
-  const TrendsTab({super.key, this.bottomWidget});
+  const TrendsTab({super.key, this.topWidget, this.bottomWidget});
 
   @override
   ConsumerState<TrendsTab> createState() => _TrendsTabState();
@@ -499,6 +500,10 @@ class _TrendsTabState extends ConsumerState<TrendsTab> {
                       child: FadeInAnimation(child: widget),
                     ),
                     children: [
+                      if (widget.topWidget != null) ...[
+                        widget.topWidget!,
+                        const SizedBox(height: 16),
+                      ],
                       // Search Bar
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1278,6 +1283,7 @@ class _TrendsTabState extends ConsumerState<TrendsTab> {
       physics: const AlwaysScrollableScrollPhysics(),
       child: Column(
         children: [
+          if (widget.topWidget != null) widget.topWidget!,
           Container(
             height: MediaQuery.of(context).size.height * 0.6,
             padding: const EdgeInsets.all(32),

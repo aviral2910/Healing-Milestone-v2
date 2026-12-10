@@ -5,6 +5,7 @@ import '../../data/awareness_providers.dart';
 import '../../data/awareness_readiness.dart';
 import '../../domain/emergency_guide_model.dart';
 import 'emergency_guide_detail_screen.dart';
+import 'vehicle_qr_screen.dart';
 
 class EmergencyReadinessScreen extends ConsumerWidget {
   const EmergencyReadinessScreen({super.key});
@@ -353,6 +354,67 @@ class EmergencyReadinessScreen extends ConsumerWidget {
               ),
             ),
           ],
+          const SizedBox(height: 22),
+          InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const VehicleQrScreen(),
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: primary.withValues(alpha: 0.35)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.directions_car_outlined,
+                      color: primary,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isHi ? 'मेरा वाहन सुरक्षा QR' : 'My Vehicle Safety QR',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isHi
+                              ? 'बिना नंबर दिखाए ड्राइवर अलर्ट और आपातकालीन कार्ड'
+                              : 'Private driver alert & roadside ICE windshield tag',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 15,
+                    color: primary,
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

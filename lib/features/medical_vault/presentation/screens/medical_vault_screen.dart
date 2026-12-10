@@ -10,6 +10,9 @@ import 'trends_tab.dart';
 import '../providers/medical_vault_providers.dart';
 import '../../../../core/providers/feature_onboarding_provider.dart';
 import '../../../../shared/widgets/feature_onboarding_screen.dart';
+import '../../../period_cycle/presentation/providers/period_cycle_provider.dart';
+import '../../../period_cycle/presentation/screens/period_cycle_screen.dart';
+import '../../../period_cycle/presentation/widgets/medical_vault_cycle_card.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
 
 class MedicalVaultScreen extends ConsumerStatefulWidget {
@@ -64,8 +67,23 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
     final hasSeenOnboarding = ref.watch(
       featureOnboardingProvider.select((s) => s.hasSeenMedicalVault),
     );
+    final recordsAsync = ref.watch(medicalRecordsProvider);
+    final hasExistingMedicalData = (recordsAsync.value?.isNotEmpty ?? false);
 
-    if (!hasSeenOnboarding || _showGuide) {
+    // If user already has medical data in their vault, never interrupt them with
+    // onboarding slides (and persist seen state silently).
+    if (hasExistingMedicalData && !hasSeenOnboarding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ref.read(featureOnboardingProvider.notifier).markMedicalVaultSeen();
+        }
+      });
+    }
+
+    final shouldShowOnboarding =
+        _showGuide || (!hasSeenOnboarding && !hasExistingMedicalData && !recordsAsync.isLoading);
+
+    if (shouldShowOnboarding) {
       return FeatureOnboardingScreen(
         appBarTitle: 'Medical Vault',
         slides: _vaultSlides,
@@ -94,17 +112,28 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
         actions: [
           IconButton(
-            tooltip: 'How Medical Vault works',
-            icon: Icon(
-              Icons.help_outline_rounded,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            onPressed: () => setState(() => _showGuide = true),
-          ),
-          IconButton(
+            tooltip: 'Share Health Snapshot',
             icon: Icon(Icons.share_rounded, color: theme.colorScheme.primary),
             onPressed: () {
               context.push('/health-snapshot/create');
+            },
+          ),
+          IconButton(
+            tooltip: 'Vault Settings',
+            icon: Icon(
+              Icons.more_vert_rounded,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _MedicalVaultSettingsScreen(
+                    onOpenGuide: () {
+                      setState(() => _showGuide = true);
+                    },
+                  ),
+                ),
+              );
             },
           ),
         ],
@@ -121,7 +150,10 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
           ),
         ),
       ),
-      body: TrendsTab(bottomWidget: _buildRecentReports(context, ref)),
+      body: TrendsTab(
+        topWidget: const MedicalVaultCycleCard(),
+        bottomWidget: _buildRecentReports(context, ref),
+      ),
     );
   }
 
@@ -308,6 +340,149 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _MedicalVaultSettingsScreen extends ConsumerWidget {
+  final VoidCallback onOpenGuide;
+
+  const _MedicalVaultSettingsScreen({required this.onOpenGuide});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final cycleEnabled = ref.watch(periodCycleEnabledProvider);
+    final accent = theme.colorScheme.primary;
+
+    return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
+      appBar: AppBar(
+        title: Text(
+          'Vault Settings',
+          style: theme.textTheme.headlineMedium?.copyWith(
+            fontWeight: FontWeight.w800,
+            fontSize: 22,
+          ),
+        ),
+        centerTitle: true,
+        backgroundColor: theme.scaffoldBackgroundColor,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+        children: [
+          _buildOptionCard(
+            context,
+            icon: Icons.water_drop_rounded,
+            accentColor: accent,
+            title: 'Period Cycle Tracker',
+            subtitle: cycleEnabled
+                ? 'Shown in Medical Vault · Tap to open'
+                : 'Hidden by default · Turn on to track cycles',
+            onTap: () {
+              if (cycleEnabled) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PeriodCycleScreen()),
+                );
+              } else {
+                ref.read(periodCycleEnabledProvider.notifier).setEnabled(true);
+              }
+            },
+            trailing: Switch(
+              value: cycleEnabled,
+              activeThumbColor: accent,
+              onChanged: (val) {
+                ref.read(periodCycleEnabledProvider.notifier).setEnabled(val);
+              },
+            ),
+          ),
+          _buildOptionCard(
+            context,
+            icon: Icons.help_outline_rounded,
+            accentColor: theme.colorScheme.primary,
+            title: 'How Medical Vault Works',
+            subtitle: 'View quick walkthrough of reports, AI & trends',
+            onTap: () {
+              Navigator.pop(context);
+              onOpenGuide();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOptionCard(
+    BuildContext context, {
+    required IconData icon,
+    required Color accentColor,
+    required String title,
+    required String subtitle,
+    VoidCallback? onTap,
+    Widget? trailing,
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16.0),
+      child: Material(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(icon, color: accentColor, size: 26),
+                ),
+                const SizedBox(width: 20),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (trailing != null)
+                  trailing
+                else
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.5,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

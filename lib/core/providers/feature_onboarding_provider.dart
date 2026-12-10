@@ -37,18 +37,20 @@ class FeatureOnboardingNotifier extends Notifier<FeatureOnboardingState> {
     return userId != null && userId.isNotEmpty ? '${prefix}_$userId' : prefix;
   }
 
+  bool _readSeen(dynamic prefs, String prefix, String? userId) {
+    return (prefs.getBool(_scopedKey(prefix, userId)) == true) ||
+        (prefs.getBool(prefix) == true);
+  }
+
   @override
   FeatureOnboardingState build() {
     final prefs = ref.watch(sharedPreferencesProvider);
     final userId = ref.watch(currentUserProvider.select((u) => u?.userId));
 
     return FeatureOnboardingState(
-      hasSeenMedicalVault:
-          prefs.getBool(_scopedKey(_vaultKeyPrefix, userId)) ?? false,
-      hasSeenHealthSnapshot:
-          prefs.getBool(_scopedKey(_snapshotKeyPrefix, userId)) ?? false,
-      hasSeenHmConnect:
-          prefs.getBool(_scopedKey(_hmConnectKeyPrefix, userId)) ?? false,
+      hasSeenMedicalVault: _readSeen(prefs, _vaultKeyPrefix, userId),
+      hasSeenHealthSnapshot: _readSeen(prefs, _snapshotKeyPrefix, userId),
+      hasSeenHmConnect: _readSeen(prefs, _hmConnectKeyPrefix, userId),
     );
   }
 
@@ -56,6 +58,7 @@ class FeatureOnboardingNotifier extends Notifier<FeatureOnboardingState> {
     final prefs = ref.read(sharedPreferencesProvider);
     final userId = ref.read(currentUserProvider)?.userId;
     await prefs.setBool(_scopedKey(_vaultKeyPrefix, userId), true);
+    await prefs.setBool(_vaultKeyPrefix, true);
     state = state.copyWith(hasSeenMedicalVault: true);
   }
 
@@ -63,6 +66,7 @@ class FeatureOnboardingNotifier extends Notifier<FeatureOnboardingState> {
     final prefs = ref.read(sharedPreferencesProvider);
     final userId = ref.read(currentUserProvider)?.userId;
     await prefs.setBool(_scopedKey(_snapshotKeyPrefix, userId), true);
+    await prefs.setBool(_snapshotKeyPrefix, true);
     state = state.copyWith(hasSeenHealthSnapshot: true);
   }
 
@@ -70,6 +74,7 @@ class FeatureOnboardingNotifier extends Notifier<FeatureOnboardingState> {
     final prefs = ref.read(sharedPreferencesProvider);
     final userId = ref.read(currentUserProvider)?.userId;
     await prefs.setBool(_scopedKey(_hmConnectKeyPrefix, userId), true);
+    await prefs.setBool(_hmConnectKeyPrefix, true);
     state = state.copyWith(hasSeenHmConnect: true);
   }
 }

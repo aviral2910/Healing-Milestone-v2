@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../period_cycle/presentation/providers/period_cycle_provider.dart';
+import '../../../period_cycle/presentation/screens/period_cycle_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/features/auth/data/auth_provider.dart';
@@ -45,6 +47,31 @@ class SettingsScreen extends ConsumerWidget {
             context.push(AppRoutes.accessibilitySettings);
           },
         ),
+        if (user != null)
+          _buildOptionCard(
+            context,
+            icon: Icons.calendar_month_rounded,
+            title: 'Period Cycle Tracker',
+            subtitle: ref.watch(periodCycleEnabledProvider)
+                ? 'Enabled in Medical Vault · Tap to open'
+                : 'Show private cycle tracking in Medical Vault',
+            onTap: () {
+              final enabled = ref.read(periodCycleEnabledProvider);
+              if (enabled) {
+                Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const PeriodCycleScreen()),
+                );
+              } else {
+                ref.read(periodCycleEnabledProvider.notifier).setEnabled(true);
+              }
+            },
+            trailing: Switch(
+              value: ref.watch(periodCycleEnabledProvider),
+              onChanged: (val) {
+                ref.read(periodCycleEnabledProvider.notifier).setEnabled(val);
+              },
+            ),
+          ),
         if (!kReleaseMode)
           _buildOptionCard(
             context,
@@ -137,6 +164,30 @@ class SettingsScreen extends ConsumerWidget {
             value: ref.watch(draftAutoSaveProvider),
             onChanged: (val) {
               ref.read(draftAutoSaveProvider.notifier).toggleAutoSave(val);
+            },
+          ),
+        ),
+        _buildOptionCard(
+          context,
+          icon: Icons.calendar_month_rounded,
+          title: 'Period Cycle Tracker',
+          subtitle: ref.watch(periodCycleEnabledProvider)
+              ? 'Enabled in Medical Vault · Tap to open'
+              : 'Show private cycle tracking in Medical Vault',
+          onTap: () {
+            final enabled = ref.read(periodCycleEnabledProvider);
+            if (enabled) {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PeriodCycleScreen()),
+              );
+            } else {
+              ref.read(periodCycleEnabledProvider.notifier).setEnabled(true);
+            }
+          },
+          trailing: Switch(
+            value: ref.watch(periodCycleEnabledProvider),
+            onChanged: (val) {
+              ref.read(periodCycleEnabledProvider.notifier).setEnabled(val);
             },
           ),
         ),
