@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/network/api_client.dart';
 
 class CreateVehicleTagScreen extends ConsumerStatefulWidget {
@@ -138,6 +139,31 @@ class _CreateVehicleTagScreenState
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
           children: [
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: primary.withValues(alpha: 0.28)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.public_rounded, size: 16, color: primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Currently available in India only (+91 numbers & Indian vehicle plates).',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurface,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Text(
               'STEP ${_step + 1} OF 3',
               style: theme.textTheme.labelSmall?.copyWith(
@@ -169,31 +195,39 @@ class _CreateVehicleTagScreenState
             if (_step == 0) ...[
               Text(
                 'Which vehicle is this tag for?',
-                style: theme.textTheme.headlineSmall,
+                style: GoogleFonts.outfit(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                'Enter your registration number (mandatory) and an optional nickname.',
-                style: theme.textTheme.bodySmall,
+                'Enter your Indian registration number and an optional nickname.',
+                style: GoogleFonts.lora(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-              const SizedBox(height: 16),
-              TextField(
+              const SizedBox(height: 18),
+              _styledField(
+                theme: theme,
                 controller: _vehicleNumberCtrl,
-                textCapitalization: TextCapitalization.characters,
+                label: 'VEHICLE NUMBER *',
+                hint: 'e.g. KA01AB1234 or 22BH1234AA',
+                caps: TextCapitalization.characters,
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);
                 },
-                decoration: const InputDecoration(
-                  labelText: 'Vehicle Number *',
-                  hintText: 'e.g. KA01AB1234 or 22BH1234AA',
-                  border: OutlineInputBorder(),
-                ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: 16),
               Text(
-                'Who drives this? (Quick label for family vehicles)',
-                style: theme.textTheme.labelMedium?.copyWith(
+                'QUICK LABEL FOR FAMILY VEHICLES',
+                style: GoogleFonts.outfit(
+                  fontSize: 10.5,
                   fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 8),
@@ -212,63 +246,58 @@ class _CreateVehicleTagScreenState
                       ),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(20),
-                        gradient: LinearGradient(
-                          colors: selected
-                              ? const [
-                                  Color(0xFFD4AF37),
-                                  Color(0xFFF3D878),
-                                  Color(0xFFC89B2B),
-                                ]
-                              : [
-                                  const Color(0xFFD4AF37).withValues(alpha: 0.16),
-                                  const Color(0xFFF3D878).withValues(alpha: 0.10),
-                                ],
-                        ),
+                        color: selected
+                            ? primary
+                            : primary.withValues(alpha: 0.12),
                         border: Border.all(
                           color: selected
-                              ? const Color(0xFFF3D878)
-                              : const Color(0xFFD4AF37).withValues(alpha: 0.45),
+                              ? primary
+                              : primary.withValues(alpha: 0.35),
                         ),
                       ),
                       child: Text(
                         preset,
-                        style: TextStyle(
+                        style: GoogleFonts.outfit(
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                           color: selected
-                              ? Colors.black
-                              : const Color(0xFFD4AF37),
+                              ? theme.colorScheme.onPrimary
+                              : primary,
                         ),
                       ),
                     ),
                   );
                 }).toList(),
               ),
-              const SizedBox(height: 12),
-              TextField(
+              const SizedBox(height: 14),
+              _styledField(
+                theme: theme,
                 controller: _labelCtrl,
+                label: 'NICKNAME / VEHICLE NAME (OPTIONAL)',
+                hint: "e.g. White Swift or Dad's Brezza",
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'Nickname / Vehicle Name (Optional)',
-                  hintText: "e.g. White Swift or Dad's Brezza",
-                  border: OutlineInputBorder(),
-                ),
               ),
               const SizedBox(height: 12),
-              TextField(
+              _styledField(
+                theme: theme,
                 controller: _claimCtrl,
-                textCapitalization: TextCapitalization.characters,
-                decoration: const InputDecoration(
-                  labelText: 'Preprinted Sticker Code (Optional)',
-                  hintText: 'e.g. HM8492A',
-                  border: OutlineInputBorder(),
-                ),
+                label: 'PREPRINTED STICKER CODE (OPTIONAL)',
+                hint: 'e.g. HM8492A',
+                caps: TextCapitalization.characters,
               ),
               const SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
-                height: 48,
-                child: FilledButton(
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: primary,
+                    foregroundColor: theme.colorScheme.onPrimary,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(30),
+                    ),
+                  ),
                   onPressed: () {
                     final normalized =
                         _normalizeVehicleNumber(_vehicleNumberCtrl.text);
@@ -284,41 +313,77 @@ class _CreateVehicleTagScreenState
                       _step = 1;
                     });
                   },
-                  child: const Text('Next'),
+                  child: Text(
+                    'Next',
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
                 ),
               ),
             ] else if (_step == 1) ...[
               Text(
                 'Where should we send alerts?',
-                style: theme.textTheme.headlineSmall,
+                style: GoogleFonts.outfit(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.4,
+                ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 "Enter the driver's WhatsApp / phone number — can be your parent's, spouse's, or your own.",
-                style: theme.textTheme.bodySmall,
+                style: GoogleFonts.lora(
+                  fontSize: 13,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
               ),
-              const SizedBox(height: 16),
-              TextField(
+              const SizedBox(height: 18),
+              _styledField(
+                theme: theme,
                 controller: _phoneCtrl,
+                label: 'WHATSAPP / PHONE NUMBER *',
+                hint: 'e.g. +91 98765 43210',
                 keyboardType: TextInputType.phone,
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);
                 },
-                decoration: const InputDecoration(
-                  labelText: 'WhatsApp / Phone Number *',
-                  hintText: 'e.g. +91 98765 43210',
-                  border: OutlineInputBorder(),
-                ),
               ),
               const SizedBox(height: 24),
               Row(
                 children: [
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: theme.dividerColor),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 13,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
                     onPressed: () => setState(() => _step = 0),
-                    child: const Text('Back'),
+                    child: Text(
+                      'Back',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                    ),
                   ),
                   const Spacer(),
-                  FilledButton(
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: theme.colorScheme.onPrimary,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 28,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
                     onPressed: () {
                       final digits =
                           _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
@@ -334,46 +399,151 @@ class _CreateVehicleTagScreenState
                         _step = 2;
                       });
                     },
-                    child: const Text('Next'),
+                    child: Text(
+                      'Next',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ],
               ),
             ] else ...[
               Text(
                 'Choose Privacy Mode',
-                style: theme.textTheme.headlineSmall,
+                style: GoogleFonts.outfit(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
               const SizedBox(height: 12),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Privacy Shield'),
-                subtitle: Text(
-                  _hasPrivacyShield
-                      ? 'Hide driver number; receive private alerts & masked calls'
-                      : 'Direct Mode active (driver number visible on scan)',
+              Material(
+                color: theme.colorScheme.surface,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
+                  side: BorderSide(color: theme.dividerColor),
                 ),
-                value: _hasPrivacyShield && _privacyMode,
-                onChanged: _hasPrivacyShield
-                    ? (v) => setState(() => _privacyMode = v)
-                    : null,
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  child: SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      'Privacy Shield',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: Text(
+                      _hasPrivacyShield
+                          ? 'Hide driver number; receive private alerts & masked calls'
+                          : 'Direct Mode active (driver number visible on scan)',
+                      style: GoogleFonts.lora(fontSize: 12.5),
+                    ),
+                    value: _hasPrivacyShield && _privacyMode,
+                    onChanged: _hasPrivacyShield
+                        ? (v) => setState(() => _privacyMode = v)
+                        : null,
+                  ),
+                ),
               ),
               const SizedBox(height: 24),
               Row(
                 children: [
                   OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: theme.dividerColor),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 22,
+                        vertical: 13,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
                     onPressed: () => setState(() => _step = 1),
-                    child: const Text('Back'),
+                    child: Text(
+                      'Back',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                    ),
                   ),
                   const Spacer(),
-                  FilledButton(
+                  ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: theme.colorScheme.onPrimary,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 26,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
                     onPressed: _submitting ? null : _submit,
-                    child: Text(_submitting ? 'Saving...' : 'Generate Tag'),
+                    child: Text(
+                      _submitting ? 'Saving...' : 'Generate Tag',
+                      style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
+                    ),
                   ),
                 ],
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _styledField({
+    required ThemeData theme,
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    TextCapitalization caps = TextCapitalization.none,
+    TextInputType keyboardType = TextInputType.text,
+    ValueChanged<String>? onChanged,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: theme.dividerColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.outfit(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.6,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          TextField(
+            controller: controller,
+            textCapitalization: caps,
+            keyboardType: keyboardType,
+            onChanged: onChanged,
+            style: GoogleFonts.outfit(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+            decoration: InputDecoration(
+              hintText: hint,
+              hintStyle: TextStyle(
+                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+                fontSize: 13.5,
+              ),
+              isDense: true,
+              border: InputBorder.none,
+            ),
+          ),
+        ],
       ),
     );
   }

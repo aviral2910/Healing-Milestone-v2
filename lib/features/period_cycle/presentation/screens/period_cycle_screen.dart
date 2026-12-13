@@ -3,6 +3,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../../data/models/period_cycle_models.dart';
 import '../../data/repositories/period_cycle_repository.dart';
@@ -67,6 +68,25 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
     if (day < ovDay - 3) return 'Follicular phase';
     if (day <= ovDay + 1) return 'Mid-cycle window';
     return 'Luteal phase';
+  }
+
+  String _phaseInsight(PeriodCyclePredictionsModel p) {
+    if (p.currentCycleDay == null) {
+      return 'Log your last period to unlock personalized cycle forecasts and daily insights.';
+    }
+    if (p.isCurrentlyOnPeriod) {
+      return 'Rest, stay warm, and keep iron-rich meals and hydration close today.';
+    }
+    final day = p.currentCycleDay!;
+    final avg = p.averageCycleLength;
+    final ovDay = (avg - 14).clamp(10, avg - 8);
+    if (day < ovDay - 3) {
+      return 'Energy and mental clarity naturally rebuild through the follicular phase.';
+    }
+    if (day <= ovDay + 1) {
+      return 'Mid-cycle peak window — a great time for higher energy and focus.';
+    }
+    return 'Pace your energy and prioritize steady sleep as your cycle winds down.';
   }
 
   Future<void> _handleQuickStartPeriod() async {
@@ -366,9 +386,13 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text(
-          'Cycle Tracking',
-          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 19),
+        title: Text(
+          'Cycle Insights',
+          style: GoogleFonts.outfit(
+            fontWeight: FontWeight.w800,
+            fontSize: 19,
+            letterSpacing: -0.4,
+          ),
         ),
         centerTitle: true,
         backgroundColor: theme.scaffoldBackgroundColor,
@@ -377,7 +401,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
           summaryAsync.maybeWhen(
             data: (summary) => IconButton(
               tooltip: 'Prediction defaults',
-              icon: const Icon(Icons.tune_rounded, size: 22),
+              icon: const Icon(Icons.tune_rounded, size: 21),
               onPressed: () => _showDefaultsDialog(summary),
             ),
             orElse: () => const SizedBox.shrink(),
@@ -433,12 +457,14 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
     );
   }
 
-  /// Minimalist Apple Health / Clue inspired cycle wheel hero
+  /// Oura × Apple Health inspired luxury cycle hero matched to Healing Milestones
   Widget _buildMinimalHero(ThemeData theme, PeriodCycleSummary summary) {
     final p = summary.predictions;
     final isOnPeriod = p.isCurrentlyOnPeriod;
     final avgCycle = p.averageCycleLength.clamp(18, 60);
     final currentDay = p.currentCycleDay;
+    final accent = theme.colorScheme.primary;
+    final isDark = theme.brightness == Brightness.dark;
 
     double progress = 0.0;
     if (currentDay != null && avgCycle > 0) {
@@ -447,12 +473,12 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
 
     String headline;
     String caption;
-    String note;
+    String? subBadge;
 
     if (isOnPeriod && currentDay != null) {
       headline = 'Day $currentDay';
-      caption = 'PERIOD';
-      note = 'Tap below once your period ends';
+      caption = 'MENSTRUAL';
+      subBadge = 'Active period';
     } else if (p.daysUntilNextPeriod != null) {
       final days = p.daysUntilNextPeriod!;
       final dateStr = p.nextPeriodStartDate != null
@@ -461,185 +487,320 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
       if (days > 0) {
         headline = '$days ${days == 1 ? 'day' : 'days'}';
         caption = 'NEXT PERIOD';
-        note = 'Expected around $dateStr · ${_phaseLabel(p)}';
+        subBadge = dateStr.isNotEmpty ? 'Est. $dateStr' : null;
       } else if (days == 0) {
         headline = 'Today';
         caption = 'EXPECTED';
-        note = 'Period expected around today';
+        subBadge = 'Estimated start';
       } else {
         headline = 'Day ${currentDay ?? '-'}';
-        caption = 'EXTENDED CYCLE';
-        note = 'Cycle is longer than usual · Log when it starts';
+        caption = 'EXTENDED';
+        subBadge = 'Longer cycle';
       }
     } else {
-      headline = 'Start';
-      caption = 'CYCLE TRACKER';
-      note = 'Log your last period to see personalized predictions';
+      headline = 'Ready';
+      caption = 'CYCLE INSIGHTS';
+      subBadge = 'Start tracking';
     }
 
+    final nextDateShort = p.nextPeriodStartDate != null
+        ? DateFormat('MMM d').format(p.nextPeriodStartDate!)
+        : '—';
+
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: theme.dividerColor, width: 1),
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.55),
+          radius: 1.05,
+          colors: [
+            accent.withValues(alpha: isDark ? 0.13 : 0.08),
+            theme.colorScheme.surface,
+          ],
         ),
       ),
-      child: Column(
-        children: [
-          SizedBox(
-            width: 172,
-            height: 172,
-            child: CustomPaint(
-              painter: _MinimalCycleWheelPainter(
-                progress: progress,
-                periodFraction: (p.averagePeriodLength / avgCycle).clamp(
-                  0.08,
-                  0.35,
-                ),
-                trackColor: theme.colorScheme.onSurface.withValues(alpha: 0.08),
-                periodArcColor: theme.colorScheme.primary,
-                cycleArcColor: theme.colorScheme.primary.withValues(alpha: 0.45),
-                dotCenterColor: theme.colorScheme.onPrimary,
-              ),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      caption,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.2,
-                        color: isOnPeriod
-                            ? theme.colorScheme.primary
-                            : theme.colorScheme.onSurfaceVariant,
-                      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+        child: Column(
+          children: [
+            // Top Oura-style phase header strip
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.16 : 0.11),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.28),
+                      width: 0.8,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      headline,
-                      style: theme.textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 30,
-                        height: 1.05,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    if (currentDay != null && !isOnPeriod) ...[
-                      const SizedBox(height: 4),
+                      const SizedBox(width: 6),
                       Text(
-                        'Cycle Day $currentDay',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: theme.colorScheme.primary.withValues(alpha: 0.9),
+                        _phaseLabel(p).toUpperCase(),
+                        style: GoogleFonts.outfit(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                          color: accent,
                         ),
                       ),
                     ],
-                  ],
+                  ),
+                ),
+                const Spacer(),
+                if (currentDay != null)
+                  Text(
+                    'Day $currentDay of $avgCycle',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 18),
+            // Precision tick-dial cycle ring
+            SizedBox(
+              width: 196,
+              height: 196,
+              child: CustomPaint(
+                painter: _MinimalCycleWheelPainter(
+                  progress: progress,
+                  periodFraction: (p.averagePeriodLength / avgCycle).clamp(
+                    0.08,
+                    0.35,
+                  ),
+                  totalDays: avgCycle,
+                  trackColor: theme.colorScheme.onSurface.withValues(
+                    alpha: isDark ? 0.09 : 0.07,
+                  ),
+                  tickColor: theme.colorScheme.onSurface.withValues(
+                    alpha: isDark ? 0.16 : 0.14,
+                  ),
+                  periodArcColor: accent,
+                  cycleArcColor: accent.withValues(alpha: 0.55),
+                  dotCenterColor: theme.colorScheme.onPrimary,
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        caption,
+                        style: GoogleFonts.outfit(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.4,
+                          color: isOnPeriod
+                              ? accent
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        headline,
+                        style: GoogleFonts.outfit(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 34,
+                          letterSpacing: -1.1,
+                          height: 1.05,
+                          color: theme.colorScheme.onSurface,
+                        ),
+                      ),
+                      if (subBadge != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          subBadge,
+                          style: GoogleFonts.lora(
+                            fontSize: 12,
+                            fontStyle: FontStyle.italic,
+                            color: accent.withValues(alpha: 0.92),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
+            // Editorial Lora serif contextual phase insight
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Text(
+                _phaseInsight(p),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.lora(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            // 3-column Oura-style vitals strip
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.onSurface.withValues(
+                  alpha: isDark ? 0.04 : 0.03,
+                ),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: theme.dividerColor.withValues(alpha: 0.7),
+                  width: 0.8,
+                ),
+              ),
+              child: Row(
+                children: [
+                  _heroVitalCell(
+                    theme: theme,
+                    label: 'AVG CYCLE',
+                    value: '${p.averageCycleLength}d',
+                  ),
+                  Container(
+                    width: 1,
+                    height: 26,
+                    color: theme.dividerColor,
+                  ),
+                  _heroVitalCell(
+                    theme: theme,
+                    label: 'AVG PERIOD',
+                    value: '${p.averagePeriodLength}d',
+                  ),
+                  Container(
+                    width: 1,
+                    height: 26,
+                    color: theme.dividerColor,
+                  ),
+                  _heroVitalCell(
+                    theme: theme,
+                    label: 'NEXT EST.',
+                    value: nextDateShort,
+                    accentValue: p.nextPeriodStartDate != null,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Signature Healing Milestones pill buttons (30px radius)
+            Row(
+              children: [
+                Expanded(
+                  flex: 6,
+                  child: ElevatedButton.icon(
+                    onPressed: _mutating
+                        ? null
+                        : () => isOnPeriod
+                              ? _handleQuickEndPeriod(summary)
+                              : _handleQuickStartPeriod(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: theme.colorScheme.onPrimary,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
+                    icon: Icon(
+                      isOnPeriod
+                          ? Icons.check_circle_outline_rounded
+                          : Icons.water_drop_outlined,
+                      size: 18,
+                    ),
+                    label: Text(
+                      isOnPeriod ? 'Period Ended' : 'Log Period',
+                      style: GoogleFonts.outfit(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  flex: 4,
+                  child: OutlinedButton(
+                    onPressed: _mutating
+                        ? null
+                        : () => _showCycleEditorSheet(
+                              defaultPeriodLength: p.averagePeriodLength,
+                            ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: theme.colorScheme.onSurface,
+                      side: BorderSide(color: theme.dividerColor, width: 1),
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                    ),
+                    child: Text(
+                      '+ Past',
+                      style: GoogleFonts.outfit(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _heroVitalCell({
+    required ThemeData theme,
+    required String label,
+    required String value,
+    bool accentValue = false,
+  }) {
+    return Expanded(
+      child: Column(
+        children: [
           Text(
-            note,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
+            label,
+            style: GoogleFonts.outfit(
+              fontSize: 9.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.9,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                flex: 6,
-                child: ElevatedButton(
-                  onPressed: _mutating
-                      ? null
-                      : () => isOnPeriod
-                            ? _handleQuickEndPeriod(summary)
-                            : _handleQuickStartPeriod(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: theme.colorScheme.primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: Text(
-                    isOnPeriod ? 'Period Ended' : 'Log Period',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                flex: 4,
-                child: OutlinedButton(
-                  onPressed: _mutating
-                      ? null
-                      : () => _showCycleEditorSheet(
-                            defaultPeriodLength: p.averagePeriodLength,
-                          ),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: theme.colorScheme.onSurface,
-                    side: BorderSide(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.16),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                  ),
-                  child: const Text(
-                    '+ Past',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          // Quiet inline metrics line (no bulky 3-box clutter)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                'Avg cycle: ${p.averageCycleLength}d',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Text(
-                  '·',
-                  style: TextStyle(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              Text(
-                'Avg period: ${p.averagePeriodLength}d',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: GoogleFonts.outfit(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: accentValue
+                  ? theme.colorScheme.primary
+                  : theme.colorScheme.onSurface,
+            ),
           ),
         ],
       ),
@@ -703,174 +864,181 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
           key: ValueKey(
             '${_selectedDate.year}-${_selectedDate.month}-${_selectedDate.day}-$hasLog',
           ),
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: hasLog
-                ? accent.withValues(alpha: 0.30)
-                : theme.colorScheme.onSurface.withValues(alpha: 0.07),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        dateHeading,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 14.5,
-                        ),
-                      ),
-                      if (isPeriod || isPredicted)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: accent.withValues(
-                              alpha: isPeriod ? 0.16 : 0.10,
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            isPeriod ? 'Period Day' : 'Predicted',
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                              color: accent,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  style: TextButton.styleFrom(
-                    backgroundColor: hasLog
-                        ? accent.withValues(alpha: 0.12)
-                        : accent,
-                    foregroundColor: hasLog
-                        ? accent
-                        : theme.colorScheme.onPrimary,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  onPressed: () => _openDailyLog(_selectedDate, summary),
-                  icon: Icon(
-                    hasLog ? Icons.edit_outlined : Icons.add_rounded,
-                    size: 15,
-                  ),
-                  label: Text(
-                    hasLog ? 'Edit' : 'Log Day',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: hasLog
+                  ? accent.withValues(alpha: 0.35)
+                  : theme.dividerColor,
+              width: 1,
             ),
-            const SizedBox(height: 10),
-            if (!hasLog)
-              Text(
-                'No flow, mood, or symptoms logged for this day.',
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              )
-            else ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  if (log.flowIntensity != 'none')
-                    _logInfoPill(
-                      theme: theme,
-                      label:
-                          '${_flowEmoji[log.flowIntensity] ?? '💧'} ${_formatTag(log.flowIntensity)} flow',
-                      highlighted: true,
+                  Expanded(
+                    child: Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          dateHeading,
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15.5,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        if (isPeriod || isPredicted)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: accent.withValues(
+                                alpha: isPeriod ? 0.16 : 0.10,
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              isPeriod ? 'PERIOD DAY' : 'PREDICTED',
+                              style: GoogleFonts.outfit(
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.8,
+                                color: accent,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
-                  if (log.mood != null && log.mood!.isNotEmpty)
-                    _logInfoPill(
-                      theme: theme,
-                      label:
-                          '${_moodEmoji[log.mood] ?? '✨'} ${_formatTag(log.mood!)}',
-                      highlighted: true,
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      backgroundColor: hasLog
+                          ? accent.withValues(alpha: 0.14)
+                          : accent,
+                      foregroundColor: hasLog
+                          ? accent
+                          : theme.colorScheme.onPrimary,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 7,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
                     ),
-                  ...log.symptoms.map(
-                    (s) => _logInfoPill(
-                      theme: theme,
-                      label: _formatTag(s),
-                      highlighted: false,
+                    onPressed: () => _openDailyLog(_selectedDate, summary),
+                    icon: Icon(
+                      hasLog ? Icons.edit_outlined : Icons.add_rounded,
+                      size: 15,
+                    ),
+                    label: Text(
+                      hasLog ? 'Edit' : 'Log Day',
+                      style: GoogleFonts.outfit(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ],
               ),
-              if (log.notes != null && log.notes!.trim().isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 11,
-                    vertical: 9,
+              const SizedBox(height: 10),
+              if (!hasLog)
+                Text(
+                  'Tap Log Day to record flow, mood, symptoms, or a quick note.',
+                  style: GoogleFonts.lora(
+                    fontSize: 12.5,
+                    height: 1.45,
+                    color: theme.colorScheme.onSurfaceVariant,
                   ),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        Icons.notes_rounded,
-                        size: 15,
-                        color: theme.colorScheme.onSurfaceVariant,
+                )
+              else ...[
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (log.flowIntensity != 'none')
+                      _logInfoPill(
+                        theme: theme,
+                        label:
+                            '${_flowEmoji[log.flowIntensity] ?? '💧'} ${_formatTag(log.flowIntensity)} flow',
+                        highlighted: true,
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          log.notes!.trim(),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            height: 1.35,
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.85,
+                    if (log.mood != null && log.mood!.isNotEmpty)
+                      _logInfoPill(
+                        theme: theme,
+                        label:
+                            '${_moodEmoji[log.mood] ?? '✨'} ${_formatTag(log.mood!)}',
+                        highlighted: true,
+                      ),
+                    ...log.symptoms.map(
+                      (s) => _logInfoPill(
+                        theme: theme,
+                        label: _formatTag(s),
+                        highlighted: false,
+                      ),
+                    ),
+                  ],
+                ),
+                if (log.notes != null && log.notes!.trim().isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.035,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: theme.dividerColor.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.format_quote_rounded,
+                          size: 16,
+                          color: accent.withValues(alpha: 0.8),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            log.notes!.trim(),
+                            style: GoogleFonts.lora(
+                              fontSize: 12.5,
+                              height: 1.45,
+                              fontStyle: FontStyle.italic,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.88,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -882,21 +1050,21 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
   }) {
     final accent = theme.colorScheme.primary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
         color: highlighted
             ? accent.withValues(alpha: 0.14)
-            : theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(10),
+            : theme.colorScheme.onSurface.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: highlighted
               ? accent.withValues(alpha: 0.35)
-              : theme.colorScheme.onSurface.withValues(alpha: 0.1),
+              : theme.dividerColor.withValues(alpha: 0.8),
         ),
       ),
       child: Text(
         label,
-        style: TextStyle(
+        style: GoogleFonts.outfit(
           fontSize: 12,
           fontWeight: highlighted ? FontWeight.w700 : FontWeight.w600,
           color: highlighted ? accent : theme.colorScheme.onSurface,
@@ -922,13 +1090,11 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
         focusedMonth.year == today.year && focusedMonth.month == today.month;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
-        ),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: theme.dividerColor, width: 1),
       ),
       child: Column(
         children: [
@@ -946,8 +1112,10 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                   children: [
                     Text(
                       DateFormat('MMMM yyyy').format(focusedMonth),
-                      style: theme.textTheme.titleMedium?.copyWith(
+                      style: GoogleFonts.outfit(
+                        fontSize: 16,
                         fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
                       ),
                     ),
                     if (!isCurrentMonth)
@@ -966,7 +1134,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                         },
                         child: Text(
                           'Back to Today',
-                          style: TextStyle(
+                          style: GoogleFonts.outfit(
                             fontSize: 11,
                             color: theme.colorScheme.primary,
                             fontWeight: FontWeight.w700,
@@ -1225,13 +1393,11 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
     );
 
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: theme.colorScheme.onSurface.withValues(alpha: 0.07),
-        ),
+        borderRadius: BorderRadius.circular(32),
+        border: Border.all(color: theme.dividerColor, width: 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1244,8 +1410,10 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                   children: [
                     Text(
                       'Cycle History',
-                      style: theme.textTheme.titleMedium?.copyWith(
+                      style: GoogleFonts.outfit(
+                        fontSize: 17,
                         fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -1255,7 +1423,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                         _HistoryTab.graph => 'Tap a metric card to compare trends',
                         _HistoryTab.logs => 'Tap any entry to view or edit',
                       },
-                      style: TextStyle(
+                      style: GoogleFonts.lora(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -1452,7 +1620,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
+            style: GoogleFonts.outfit(
               fontSize: 12,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected
@@ -2066,7 +2234,9 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
 class _MinimalCycleWheelPainter extends CustomPainter {
   final double progress;
   final double periodFraction;
+  final int totalDays;
   final Color trackColor;
+  final Color tickColor;
   final Color periodArcColor;
   final Color cycleArcColor;
   final Color dotCenterColor;
@@ -2074,7 +2244,9 @@ class _MinimalCycleWheelPainter extends CustomPainter {
   _MinimalCycleWheelPainter({
     required this.progress,
     required this.periodFraction,
+    required this.totalDays,
     required this.trackColor,
+    required this.tickColor,
     required this.periodArcColor,
     required this.cycleArcColor,
     required this.dotCenterColor,
@@ -2083,9 +2255,31 @@ class _MinimalCycleWheelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = (math.min(size.width, size.height) / 2) - 8;
-    const strokeWidth = 9.0;
+    final radius = (math.min(size.width, size.height) / 2) - 14;
+    const strokeWidth = 10.0;
 
+    // Precision outer day tick marks (Oura / luxury watch dial feel)
+    final tickCount = totalDays.clamp(20, 45);
+    final tickPaint = Paint()
+      ..color = tickColor
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    final tickOuter = radius + 11;
+    final tickInner = radius + 7.5;
+    for (int i = 0; i < tickCount; i++) {
+      final a = -math.pi / 2 + (2 * math.pi * i / tickCount);
+      final p1 = Offset(
+        center.dx + tickInner * math.cos(a),
+        center.dy + tickInner * math.sin(a),
+      );
+      final p2 = Offset(
+        center.dx + tickOuter * math.cos(a),
+        center.dy + tickOuter * math.sin(a),
+      );
+      canvas.drawLine(p1, p2, tickPaint);
+    }
+
+    // Subtle full track ring
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
@@ -2093,10 +2287,10 @@ class _MinimalCycleWheelPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
     canvas.drawCircle(center, radius, trackPaint);
 
-    // Subtle coral segment marking the menstrual window at top of wheel
+    // Menstrual window arc highlight at top of dial
     final periodSweep = 2 * math.pi * periodFraction;
     final periodPaint = Paint()
-      ..color = periodArcColor.withValues(alpha: 0.25)
+      ..color = periodArcColor.withValues(alpha: 0.24)
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
@@ -2110,6 +2304,22 @@ class _MinimalCycleWheelPainter extends CustomPainter {
 
     if (progress > 0) {
       final sweep = 2 * math.pi * progress.clamp(0.0, 1.0);
+
+      // Soft ambient glow behind active arc
+      final glowPaint = Paint()
+        ..color = periodArcColor.withValues(alpha: 0.22)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth + 6
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6);
+      canvas.drawArc(
+        Rect.fromCircle(center: center, radius: radius),
+        -math.pi / 2,
+        sweep,
+        false,
+        glowPaint,
+      );
+
       final activePaint = Paint()
         ..color = progress <= periodFraction ? periodArcColor : cycleArcColor
         ..style = PaintingStyle.stroke
@@ -2123,11 +2333,16 @@ class _MinimalCycleWheelPainter extends CustomPainter {
         activePaint,
       );
 
-      // Clean dot marker at current position on the ring
+      // Precision double-ring marker at current cycle day
       final angle = -math.pi / 2 + sweep;
       final dotPos = Offset(
         center.dx + radius * math.cos(angle),
         center.dy + radius * math.sin(angle),
+      );
+      canvas.drawCircle(
+        dotPos,
+        8.5,
+        Paint()..color = periodArcColor.withValues(alpha: 0.28),
       );
       canvas.drawCircle(dotPos, 6.0, Paint()..color = periodArcColor);
       canvas.drawCircle(dotPos, 2.5, Paint()..color = dotCenterColor);
@@ -2138,6 +2353,7 @@ class _MinimalCycleWheelPainter extends CustomPainter {
   bool shouldRepaint(covariant _MinimalCycleWheelPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.periodFraction != periodFraction ||
+      oldDelegate.totalDays != totalDays ||
       oldDelegate.periodArcColor != periodArcColor ||
       oldDelegate.cycleArcColor != cycleArcColor ||
       oldDelegate.dotCenterColor != dotCenterColor;

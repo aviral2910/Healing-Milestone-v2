@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import '../providers/period_cycle_provider.dart';
 import '../screens/period_cycle_screen.dart';
@@ -53,36 +54,39 @@ class MedicalVaultCycleCard extends ConsumerWidget {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(28),
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const PeriodCycleScreen()),
             );
           },
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  accent.withValues(alpha: 0.16),
+                  accent.withValues(alpha: 0.14),
                   theme.colorScheme.surface,
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: accent.withValues(alpha: 0.32)),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.28),
+                width: 1,
+              ),
             ),
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(11),
+                  padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.16),
+                    color: accent.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    Icons.water_drop_rounded,
+                    Icons.water_drop_outlined,
                     color: accent,
                     size: 22,
                   ),
@@ -93,17 +97,28 @@ class MedicalVaultCycleCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
+                        'CYCLE INSIGHTS',
+                        style: GoogleFonts.outfit(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.0,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
                         titleText,
-                        style: theme.textTheme.titleSmall?.copyWith(
+                        style: GoogleFonts.outfit(
                           fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                          fontSize: 15.5,
+                          letterSpacing: -0.3,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
                         statusText,
-                        style: TextStyle(
-                          fontSize: 12.5,
+                        style: GoogleFonts.lora(
+                          fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -112,18 +127,18 @@ class MedicalVaultCycleCard extends ConsumerWidget {
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
+                    horizontal: 14,
+                    vertical: 7,
                   ),
                   decoration: BoxDecoration(
                     color: accent,
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(24),
                   ),
                   child: Text(
                     pillText,
-                    style: TextStyle(
+                    style: GoogleFonts.outfit(
                       color: onAccent,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w800,
                       fontSize: 12,
                     ),
                   ),

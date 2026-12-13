@@ -45,12 +45,10 @@ import '../../logo/healing_milestone_logo.dart';
 import '../../core/models/user_model.dart';
 import 'app_routes.dart';
 import '../../features/journey/presentation/screens/journey_detail_screen.dart';
+import '../../features/awareness/presentation/screens/vehicle_qr_screen.dart';
+import '../../features/awareness/presentation/screens/vehicle_tag_scan_screen.dart';
 
 import '../../features/milestone/presentation/widgets/mini_player_overlay.dart';
-import 'package:flutter/material.dart';
-
-import '../../features/medical_vault/presentation/screens/medical_vault_screen.dart';
-import '../../features/medical_vault/presentation/screens/mix_view_share_screen.dart';
 
 
 class RouterNotifier extends ChangeNotifier {
@@ -122,7 +120,9 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: notifier,
     initialLocation: AppRoutes.splash,
     redirect: (context, state) {
-      if (state.matchedLocation == AppRoutes.splash || state.matchedLocation == AppRoutes.ascensionTransition) {
+      if (state.matchedLocation == AppRoutes.splash ||
+          state.matchedLocation == AppRoutes.ascensionTransition ||
+          state.matchedLocation.startsWith('/tag')) {
         return null;
       }
 
@@ -431,6 +431,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/connect',
         builder: (context, state) => const ConnectScreen(),
+      ),
+      GoRoute(
+        path: '/tag',
+        builder: (context, state) => const VehicleQrScreen(),
+      ),
+      GoRoute(
+        path: '/tag/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return VehicleTagScanScreen(tagCode: id);
+        },
       ),
       GoRoute(
         path: '/admin-submissions/:id',

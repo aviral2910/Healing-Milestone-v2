@@ -136,7 +136,7 @@ class _DailyLogBottomSheetState extends State<DailyLogBottomSheet> {
 
     return Material(
       color: theme.colorScheme.surface,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -341,9 +341,9 @@ class _DailyLogBottomSheetState extends State<DailyLogBottomSheet> {
                   backgroundColor: accent,
                   foregroundColor: onAccent,
                   elevation: 0,
-                  padding: const EdgeInsets.symmetric(vertical: 15),
+                  padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(30),
                   ),
                 ),
                 child: _saving
