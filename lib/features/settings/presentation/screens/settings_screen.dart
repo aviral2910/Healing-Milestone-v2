@@ -24,218 +24,265 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final user = ref.watch(currentUserProvider);
+    final periodEnabled = ref.watch(periodCycleEnabledProvider);
+    final autoSaveEnabled = ref.watch(draftAutoSaveProvider);
 
-    List<Widget> options = [];
+    final List<Widget> sections = [];
 
     if (menuContext == MenuContext.home) {
-      options.addAll([
-        _buildOptionCard(
+      sections.addAll([
+        _buildSectionGroup(
           context,
-          icon: Icons.palette_outlined,
-          title: 'Theme & Appearance',
-          subtitle: 'Customize your visual experience',
-          onTap: () {
-            context.push(AppRoutes.themeSelection);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.text_format_rounded,
-          title: 'Text & Accessibility',
-          subtitle: 'Adjust text size and contrast',
-          onTap: () {
-            context.push(AppRoutes.accessibilitySettings);
-          },
-        ),
-        if (user != null)
-          _buildOptionCard(
-            context,
-            icon: Icons.calendar_month_rounded,
-            title: 'Period Cycle Tracker',
-            subtitle: ref.watch(periodCycleEnabledProvider)
-                ? 'Enabled in Medical Vault · Tap to open'
-                : 'Show private cycle tracking in Medical Vault',
-            onTap: () {
-              final enabled = ref.read(periodCycleEnabledProvider);
-              if (enabled) {
-                Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const PeriodCycleScreen()),
-                );
-              } else {
-                ref.read(periodCycleEnabledProvider.notifier).setEnabled(true);
-              }
-            },
-            trailing: Switch(
-              value: ref.watch(periodCycleEnabledProvider),
-              onChanged: (val) {
-                ref.read(periodCycleEnabledProvider.notifier).setEnabled(val);
-              },
+          title: 'PREFERENCES',
+          items: [
+            _SettingsRowData(
+              icon: Icons.notifications_outlined,
+              iconColor: const Color(0xFFD4AF37),
+              title: 'Notifications',
+              subtitle: 'Push alerts for QR tags, orders & activity',
+              onTap: () => context.push(AppRoutes.notificationSettings),
             ),
-          ),
-        if (!kReleaseMode)
-          _buildOptionCard(
-            context,
-            icon: Icons.developer_mode_outlined,
-            title: 'UAT Mode',
-            subtitle: 'Enable testing features and dummy data',
-            onTap: () {
-              context.push(AppRoutes.uat);
-            },
-          ),
-        _buildOptionCard(
-          context,
-          icon: Icons.notifications_outlined,
-          title: 'Notifications',
-          subtitle: 'Customize push alerts for QR tags, orders & activity',
-          onTap: () {
-            context.push(AppRoutes.notificationSettings);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.support_agent_rounded,
-          title: 'Help & Support Center',
-          subtitle: 'FAQs, WhatsApp support & order help',
-          onTap: () {
-            context.push(AppRoutes.help);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.bug_report_outlined,
-          title: 'Report a Bug',
-          subtitle: 'Help us fix issues or glitches you noticed',
-          onTap: () {
-            _showReportBugSheet(context, ref);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.receipt_long_outlined,
-          title: 'Refund & Shipping Policy',
-          subtitle: 'Sticker delivery, cancellations & refunds',
-          onTap: () {
-            context.push(AppRoutes.refund);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.privacy_tip_outlined,
-          title: 'Privacy Policy',
-          subtitle: 'Read how we protect your data',
-          onTap: () {
-            context.push(AppRoutes.privacy);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.gavel_rounded,
-          title: 'Terms of Service',
-          subtitle: 'Read our platform rules and terms',
-          onTap: () {
-            context.push(AppRoutes.terms);
-          },
+            _SettingsRowData(
+              icon: Icons.palette_outlined,
+              iconColor: const Color(0xFF8B5CF6),
+              title: 'Theme & Appearance',
+              subtitle: 'Customize your visual experience',
+              onTap: () => context.push(AppRoutes.themeSelection),
+            ),
+            _SettingsRowData(
+              icon: Icons.text_format_rounded,
+              iconColor: const Color(0xFF38BDF8),
+              title: 'Text & Accessibility',
+              subtitle: 'Adjust text size, reading mode & contrast',
+              onTap: () => context.push(AppRoutes.accessibilitySettings),
+            ),
+          ],
         ),
         if (user != null)
-          _buildOptionCard(
+          _buildSectionGroup(
             context,
-            icon: Icons.logout_rounded,
-            title: 'Logout',
-            subtitle: 'Sign out of your account securely',
-            isDestructive: true,
-            onTap: () {
-              LogoutButton.showLogoutDialog(context, ref);
-            },
-          )
-        else
-          _buildOptionCard(
-            context,
-            icon: Icons.login_rounded,
-            title: 'Sign In',
-            subtitle: 'Log in to access your profile',
-            onTap: () {
-              context.push(AppRoutes.login);
-            },
+            title: 'WELLNESS',
+            items: [
+              _SettingsRowData(
+                icon: Icons.calendar_month_rounded,
+                iconColor: const Color(0xFFF43F5E),
+                title: 'Period Cycle Tracker',
+                subtitle: periodEnabled
+                    ? 'Enabled in Medical Vault · Tap to open'
+                    : 'Show private cycle tracking in Medical Vault',
+                onTap: () {
+                  if (periodEnabled) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const PeriodCycleScreen(),
+                      ),
+                    );
+                  } else {
+                    ref
+                        .read(periodCycleEnabledProvider.notifier)
+                        .setEnabled(true);
+                  }
+                },
+                trailing: Switch.adaptive(
+                  value: periodEnabled,
+                  activeTrackColor: const Color(0xFFD4AF37),
+                  onChanged: (val) {
+                    ref
+                        .read(periodCycleEnabledProvider.notifier)
+                        .setEnabled(val);
+                  },
+                ),
+              ),
+            ],
           ),
+        _buildSectionGroup(
+          context,
+          title: 'SUPPORT',
+          items: [
+            _SettingsRowData(
+              icon: Icons.support_agent_rounded,
+              iconColor: const Color(0xFF10B981),
+              title: 'Help & Support Center',
+              subtitle: 'FAQs, WhatsApp support & order help',
+              onTap: () => context.push(AppRoutes.help),
+            ),
+            _SettingsRowData(
+              icon: Icons.bug_report_outlined,
+              iconColor: const Color(0xFFF59E0B),
+              title: 'Report a Bug',
+              subtitle: 'Help us fix issues or glitches you noticed',
+              onTap: () => _showReportBugSheet(context, ref),
+            ),
+          ],
+        ),
+        _buildSectionGroup(
+          context,
+          title: 'LEGAL & POLICIES',
+          items: [
+            _SettingsRowData(
+              icon: Icons.receipt_long_outlined,
+              iconColor: const Color(0xFF94A3B8),
+              title: 'Refund & Shipping Policy',
+              subtitle: 'Sticker delivery, cancellations & refunds',
+              onTap: () => context.push(AppRoutes.refund),
+            ),
+            _SettingsRowData(
+              icon: Icons.privacy_tip_outlined,
+              iconColor: const Color(0xFF94A3B8),
+              title: 'Privacy Policy',
+              subtitle: 'How we protect your personal data',
+              onTap: () => context.push(AppRoutes.privacy),
+            ),
+            _SettingsRowData(
+              icon: Icons.gavel_rounded,
+              iconColor: const Color(0xFF94A3B8),
+              title: 'Terms of Service',
+              subtitle: 'Platform rules and terms of use',
+              onTap: () => context.push(AppRoutes.terms),
+            ),
+          ],
+        ),
+        if (!kReleaseMode)
+          _buildSectionGroup(
+            context,
+            title: 'DEVELOPER',
+            items: [
+              _SettingsRowData(
+                icon: Icons.developer_mode_outlined,
+                iconColor: const Color(0xFFA855F7),
+                title: 'UAT Mode',
+                subtitle: 'Testing features and sample data',
+                onTap: () => context.push(AppRoutes.uat),
+              ),
+            ],
+          ),
+        _buildSectionGroup(
+          context,
+          title: 'ACCOUNT',
+          items: [
+            if (user != null)
+              _SettingsRowData(
+                icon: Icons.logout_rounded,
+                iconColor: Colors.redAccent,
+                title: 'Logout',
+                subtitle: 'Sign out of your account securely',
+                isDestructive: true,
+                onTap: () => LogoutButton.showLogoutDialog(context, ref),
+              )
+            else
+              _SettingsRowData(
+                icon: Icons.login_rounded,
+                iconColor: const Color(0xFFD4AF37),
+                title: 'Sign In',
+                subtitle: 'Log in to access your profile & tags',
+                onTap: () => context.push(AppRoutes.login),
+              ),
+          ],
+        ),
       ]);
     } else if (menuContext == MenuContext.profile) {
-      options.addAll([
-        _buildOptionCard(
+      sections.addAll([
+        _buildSectionGroup(
           context,
-          icon: Icons.edit_outlined,
-          title: 'Edit Profile',
-          subtitle: 'Update your personal details',
-          onTap: () {
-            context.push(AppRoutes.editProfile);
-          },
+          title: 'PROFILE & CONTENT',
+          items: [
+            _SettingsRowData(
+              icon: Icons.edit_outlined,
+              iconColor: const Color(0xFFD4AF37),
+              title: 'Edit Profile',
+              subtitle: 'Update your name, bio & photo',
+              onTap: () => context.push(AppRoutes.editProfile),
+            ),
+            _SettingsRowData(
+              icon: Icons.drafts_outlined,
+              iconColor: const Color(0xFF38BDF8),
+              title: 'My Drafts',
+              subtitle: 'Manage your saved story drafts',
+              onTap: () => context.push(AppRoutes.drafts),
+            ),
+            _SettingsRowData(
+              icon: Icons.save_outlined,
+              iconColor: const Color(0xFF10B981),
+              title: 'Auto-Save Drafts',
+              subtitle: 'Automatically save while writing posts',
+              onTap: () {
+                ref
+                    .read(draftAutoSaveProvider.notifier)
+                    .toggleAutoSave(!autoSaveEnabled);
+              },
+              trailing: Switch.adaptive(
+                value: autoSaveEnabled,
+                activeTrackColor: const Color(0xFFD4AF37),
+                onChanged: (val) {
+                  ref.read(draftAutoSaveProvider.notifier).toggleAutoSave(val);
+                },
+              ),
+            ),
+          ],
         ),
-        _buildOptionCard(
+        _buildSectionGroup(
           context,
-          icon: Icons.drafts_outlined,
-          title: 'My Drafts',
-          subtitle: 'Manage your saved story drafts',
-          onTap: () {
-            context.push(AppRoutes.drafts);
-          },
+          title: 'PREFERENCES & WELLNESS',
+          items: [
+            _SettingsRowData(
+              icon: Icons.notifications_outlined,
+              iconColor: const Color(0xFFD4AF37),
+              title: 'Notifications',
+              subtitle: 'Customize push alerts for QR tags & activity',
+              onTap: () => context.push(AppRoutes.notificationSettings),
+            ),
+            _SettingsRowData(
+              icon: Icons.calendar_month_rounded,
+              iconColor: const Color(0xFFF43F5E),
+              title: 'Period Cycle Tracker',
+              subtitle: periodEnabled
+                  ? 'Enabled in Medical Vault · Tap to open'
+                  : 'Show private cycle tracking in Medical Vault',
+              onTap: () {
+                if (periodEnabled) {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => const PeriodCycleScreen(),
+                    ),
+                  );
+                } else {
+                  ref
+                      .read(periodCycleEnabledProvider.notifier)
+                      .setEnabled(true);
+                }
+              },
+              trailing: Switch.adaptive(
+                value: periodEnabled,
+                activeTrackColor: const Color(0xFFD4AF37),
+                onChanged: (val) {
+                  ref
+                      .read(periodCycleEnabledProvider.notifier)
+                      .setEnabled(val);
+                },
+              ),
+            ),
+          ],
         ),
-        _buildOptionCard(
+        _buildSectionGroup(
           context,
-          icon: Icons.save_outlined,
-          title: 'Auto-Save Drafts',
-          subtitle: 'Automatically save while writing posts',
-          onTap: () {
-            final currentValue = ref.read(draftAutoSaveProvider);
-            ref.read(draftAutoSaveProvider.notifier).toggleAutoSave(!currentValue);
-          },
-          trailing: Switch(
-            value: ref.watch(draftAutoSaveProvider),
-            onChanged: (val) {
-              ref.read(draftAutoSaveProvider.notifier).toggleAutoSave(val);
-            },
-          ),
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.calendar_month_rounded,
-          title: 'Period Cycle Tracker',
-          subtitle: ref.watch(periodCycleEnabledProvider)
-              ? 'Enabled in Medical Vault · Tap to open'
-              : 'Show private cycle tracking in Medical Vault',
-          onTap: () {
-            final enabled = ref.read(periodCycleEnabledProvider);
-            if (enabled) {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const PeriodCycleScreen()),
-              );
-            } else {
-              ref.read(periodCycleEnabledProvider.notifier).setEnabled(true);
-            }
-          },
-          trailing: Switch(
-            value: ref.watch(periodCycleEnabledProvider),
-            onChanged: (val) {
-              ref.read(periodCycleEnabledProvider.notifier).setEnabled(val);
-            },
-          ),
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.logout_rounded,
-          title: 'Logout',
-          subtitle: 'Sign out of your account securely',
-          onTap: () {
-            LogoutButton.showLogoutDialog(context, ref);
-          },
-        ),
-        _buildOptionCard(
-          context,
-          icon: Icons.delete_forever_rounded,
-          title: 'Delete Account',
-          subtitle: 'Permanently remove your account and data',
-          isDestructive: true,
-          onTap: () {
-            _showDeleteAccountDialog(context, ref);
-          },
+          title: 'ACCOUNT',
+          items: [
+            _SettingsRowData(
+              icon: Icons.logout_rounded,
+              iconColor: const Color(0xFFF59E0B),
+              title: 'Logout',
+              subtitle: 'Sign out of your account securely',
+              onTap: () => LogoutButton.showLogoutDialog(context, ref),
+            ),
+            _SettingsRowData(
+              icon: Icons.delete_forever_rounded,
+              iconColor: Colors.redAccent,
+              title: 'Delete Account',
+              subtitle: 'Permanently remove your account and data',
+              isDestructive: true,
+              onTap: () => _showDeleteAccountDialog(context, ref),
+            ),
+          ],
         ),
       ]);
     }
@@ -243,10 +290,10 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          menuContext == MenuContext.home ? 'Menu' : 'Profile Options',
-          style: theme.textTheme.headlineMedium?.copyWith(
+          menuContext == MenuContext.home ? 'Settings' : 'Profile Settings',
+          style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
-            fontSize: 22,
+            fontSize: 20,
           ),
         ),
         centerTitle: true,
@@ -258,81 +305,123 @@ class SettingsScreen extends ConsumerWidget {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+        children: sections,
+      ),
+    );
+  }
+
+  Widget _buildSectionGroup(
+    BuildContext context, {
+    required String title,
+    required List<_SettingsRowData> items,
+  }) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ...options,
+          Padding(
+            padding: const EdgeInsets.only(left: 6, bottom: 8),
+            child: Text(
+              title,
+              style: theme.textTheme.labelSmall?.copyWith(
+                letterSpacing: 1.2,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+                color: theme.textTheme.bodyMedium?.color
+                    ?.withValues(alpha: 0.52),
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(
+              color: theme.cardColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: theme.dividerColor.withValues(alpha: 0.22),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (int i = 0; i < items.length; i++) ...[
+                  _buildGroupRow(context, items[i]),
+                  if (i < items.length - 1)
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      indent: 68,
+                      endIndent: 16,
+                      color: theme.dividerColor.withValues(alpha: 0.14),
+                    ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildOptionCard(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    VoidCallback? onTap,
-    bool isDestructive = false,
-    Widget? trailing,
-  }) {
+  Widget _buildGroupRow(BuildContext context, _SettingsRowData item) {
     final theme = Theme.of(context);
-    final color = isDestructive
-        ? Colors.redAccent
-        : Theme.of(context).colorScheme.primary;
+    final accent =
+        item.isDestructive ? Colors.redAccent : item.iconColor;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16.0),
-      child: Material(
-        color: Theme.of(context).cardColor, // Premium dark card background
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: color, size: 28),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: item.onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: Theme.of(context).textTheme.bodyMedium?.color,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 18,
-                        ),
+                child: Icon(item.icon, color: accent, size: 20),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: item.isDestructive
+                            ? Colors.redAccent
+                            : theme.textTheme.bodyMedium?.color,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
                       ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.color
-                              ?.withValues(alpha: 0.6),
-                          fontSize: 14,
-                        ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.subtitle,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.textTheme.bodySmall?.color
+                            ?.withValues(alpha: 0.62),
+                        fontSize: 12.5,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                trailing ??
-                    Icon(Icons.chevron_right_rounded,
-                        color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.4)),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              item.trailing ??
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: theme.iconTheme.color?.withValues(alpha: 0.38),
+                  ),
+            ],
           ),
         ),
       ),
@@ -744,4 +833,24 @@ String errorMessage = e.toString();
       descriptionController.dispose();
     });
   }
+}
+
+class _SettingsRowData {
+  final IconData icon;
+  final Color iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool isDestructive;
+  final Widget? trailing;
+
+  const _SettingsRowData({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
+    this.isDestructive = false,
+    this.trailing,
+  });
 }
