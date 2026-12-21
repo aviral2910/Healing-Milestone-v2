@@ -350,6 +350,27 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: AppRoutes.help,
+        builder: (context, state) => const LegalWebViewScreen(
+          title: 'Help & Support',
+          url: 'https://healingmilestones.in/help',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.refund,
+        builder: (context, state) => const LegalWebViewScreen(
+          title: 'Refund & Shipping Policy',
+          url: 'https://healingmilestones.in/refund',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.contact,
+        builder: (context, state) => const LegalWebViewScreen(
+          title: 'Contact Us',
+          url: 'https://healingmilestones.in/contact',
+        ),
+      ),
+      GoRoute(
         path: AppRoutes.themeSelection,
         builder: (context, state) => const ThemeSelectionScreen(),
       ),

@@ -1,78 +1,270 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (matches Firebase Auth UID)
+// Fields:
+//   - userId: string (immutable, matches document ID)
+//   - email: string (<= 254 chars)
+//   - displayName: string (<= 100 chars)
+//   - username: string|null (<= 50 chars)
+//   - bio: string|null (<= 1000 chars)
+//   - isVerified: bool (admin-only modification)
+//   - status: string ('active', 'suspended', 'banned'; admin-only modification)
+//   - followersCount: int (>= 0; updated by self or +/-1 via follow toggle)
+//   - followingCount: int (>= 0)
+//   - followersList: list<string> (updated by self or own UID add/remove via follow toggle)
+//   - followingList: list<string>
+//   - likedStories: list<string>
+//   - bookmarkedStories: list<string>
+//   - interests: list<string> (<= 50 items)
+//
+// Collection: stories
+// Document ID: {storyId}
+// Fields:
+//   - authorId: string (required, immutable, matches creator UID)
+//   - heading: string (<= 300 chars)
+//   - description: string (<= 50000 chars)
+//   - shortDescription: string (<= 1000 chars)
+//   - isVerifiedStory: bool (admin-only modification)
+//   - verificationStatus: string ('none', 'pending', 'verified', 'rejected')
+//   - reactions: map (<= 20 keys; non-author reaction toggle allowed)
+//   - likesList: list<string> (non-author reaction toggle allowed)
+//   - likesCount: int (>= 0; non-author reaction toggle allowed, delta <= 1)
+//   - commentCount: int (>= 0; non-author comment counter update allowed, delta <= 1)
+//   - hashtagsList: list<string> (<= 50 items)
+//   - imageAssets: list<string> (<= 20 items)
+//
+// Collections: awareness_meta, awareness_content
+//   - Publicly readable; admin-only writes.
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
     function isAdmin() {
-      return request.auth != null && (
-        request.auth.token.admin == true ||
-        request.auth.token.email == 'genesisappsofficial@gmail.com' ||
-        request.auth.token.email == 'healingmilestones@gmail.com'
+      return isAuthenticated() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        (
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true &&
+          'email' in request.auth.token &&
+          (
+            request.auth.token.email == 'genesisappsofficial@gmail.com' ||
+            request.auth.token.email == 'healingmilestones@gmail.com'
+          )
+        )
       );
     }
 
+    // Domain validator for user document writes (used in both create and update)
+    function isValidUserData(userId, data) {
+      return (!('userId' in data) || (data.userId is string && data.userId == userId)) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 100)) &&
+             (!('username' in data) || data.username == null || (data.username is string && data.username.size() <= 50)) &&
+             (!('bio' in data) || data.bio == null || (data.bio is string && data.bio.size() <= 1000)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             (!('followersCount' in data) || (data.followersCount is int && data.followersCount >= 0)) &&
+             (!('followingCount' in data) || (data.followingCount is int && data.followingCount >= 0)) &&
+             (!('followersList' in data) || data.followersList is list) &&
+             (!('followingList' in data) || data.followingList is list) &&
+             (!('likedStories' in data) || data.likedStories is list) &&
+             (!('bookmarkedStories' in data) || data.bookmarkedStories is list) &&
+             (!('interests' in data) || (data.interests is list && data.interests.size() <= 50));
+    }
+
+    // Allows another authenticated user to only add/remove themselves in followersList
+    // and adjust followersCount by +/-1 (used by FirebaseUserRepository.toggleFollow).
+    function isValidFollowToggle(userId) {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let oldList = resource.data.get('followersList', []);
+      let newList = request.resource.data.followersList;
+      let oldCount = resource.data.get('followersCount', 0);
+      let newCount = request.resource.data.followersCount;
+      let isFollow = !(request.auth.uid in oldList) &&
+                     (request.auth.uid in newList) &&
+                     newList.size() == oldList.size() + 1 &&
+                     newList.hasAll(oldList) &&
+                     newCount == oldCount + 1;
+      let isUnfollow = (request.auth.uid in oldList) &&
+                       !(request.auth.uid in newList) &&
+                       newList.size() == oldList.size() - 1 &&
+                       oldList.hasAll(newList) &&
+                       newCount == oldCount - 1;
+      return isAuthenticated() &&
+             request.auth.uid != userId &&
+             affected.hasOnly(['followersList', 'followersCount']) &&
+             newList is list &&
+             newCount is int &&
+             newCount >= 0 &&
+             (isFollow || isUnfollow);
+    }
+
+    // Domain validator for story document writes (used in both create and update)
+    function isValidStoryData(data) {
+      return ('authorId' in data && data.authorId is string && data.authorId.size() > 0 && data.authorId.size() <= 128) &&
+             (!('heading' in data) || (data.heading is string && data.heading.size() <= 300)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 50000)) &&
+             (!('shortDescription' in data) || (data.shortDescription is string && data.shortDescription.size() <= 1000)) &&
+             (!('likesCount' in data) || (data.likesCount is int && data.likesCount >= 0)) &&
+             (!('commentCount' in data) || (data.commentCount is int && data.commentCount >= 0)) &&
+             (!('hashtagsList' in data) || (data.hashtagsList is list && data.hashtagsList.size() <= 50)) &&
+             (!('imageAssets' in data) || (data.imageAssets is list && data.imageAssets.size() <= 20));
+    }
+
+    // Allows non-authors to update only reaction fields (FirebaseStoryRepository.toggleReaction)
+    function isValidStoryReactionUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let oldLikes = resource.data.get('likesCount', 0);
+      let newLikes = request.resource.data.get('likesCount', 0);
+      return isAuthenticated() &&
+             affected.hasOnly(['reactions', 'likesList', 'likesCount']) &&
+             (!('reactions' in request.resource.data) || (request.resource.data.reactions is map && request.resource.data.reactions.size() <= 20)) &&
+             (!('likesList' in request.resource.data) || request.resource.data.likesList is list) &&
+             newLikes is int &&
+             newLikes >= 0 &&
+             math.abs(newLikes - oldLikes) <= 1;
+    }
+
+    // Allows non-authors to update only commentCount by +/-1 (FirebaseCommentRepository)
+    function isValidStoryCommentCountUpdate() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let oldCount = resource.data.get('commentCount', 0);
+      let newCount = request.resource.data.commentCount;
+      return isAuthenticated() &&
+             affected.hasOnly(['commentCount']) &&
+             newCount is int &&
+             newCount >= 0 &&
+             math.abs(newCount - oldCount) <= 1;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
     match /users/{userId} {
       allow read: if true;
-      allow create: if request.auth != null && request.auth.uid == userId;
-      allow update: if request.auth != null || isAdmin();
-      allow delete: if (request.auth != null && request.auth.uid in resource.data.participants) || isAdmin();
+      allow create: if (
+        isOwner(userId) &&
+        isValidUserData(userId, request.resource.data) &&
+        (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false) &&
+        (!('status' in request.resource.data) || request.resource.data.status == 'active')
+      ) || isAdmin();
+      allow update: if isAdmin() || (
+        isOwner(userId) &&
+        isValidUserData(userId, request.resource.data) &&
+        (!('isVerified' in resource.data)
+          ? (!('isVerified' in request.resource.data) || request.resource.data.isVerified == false)
+          : request.resource.data.isVerified == resource.data.isVerified) &&
+        (!('status' in resource.data)
+          ? (!('status' in request.resource.data) || request.resource.data.status == 'active')
+          : request.resource.data.status == resource.data.status)
+      ) || isValidFollowToggle(userId);
+      allow delete: if isOwner(userId) || isAdmin();
     }
+
     match /usernames/{username} {
       allow read: if true;
-      allow write: if request.auth != null || isAdmin();
+      allow write: if isAuthenticated() || isAdmin();
     }
+
     match /stories/{storyId} {
       allow read: if true;
-      allow create: if request.auth != null || isAdmin();
-      allow update: if request.auth != null || isAdmin();
-      allow delete: if (request.auth != null && request.auth.uid == resource.data.authorId) || isAdmin();
-      
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.authorId == request.auth.uid &&
+        isValidStoryData(request.resource.data) &&
+        (!('isVerifiedStory' in request.resource.data) || request.resource.data.isVerifiedStory == false) &&
+        (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus in ['none', 'pending'])
+      );
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        request.auth.uid == resource.data.authorId &&
+        request.resource.data.authorId == resource.data.authorId &&
+        isValidStoryData(request.resource.data) &&
+        (!('isVerifiedStory' in resource.data)
+          ? (!('isVerifiedStory' in request.resource.data) || request.resource.data.isVerifiedStory == false)
+          : request.resource.data.isVerifiedStory == resource.data.isVerifiedStory) &&
+        (!('verificationStatus' in resource.data)
+          ? (!('verificationStatus' in request.resource.data) || request.resource.data.verificationStatus in ['none', 'pending'])
+          : (request.resource.data.verificationStatus == resource.data.verificationStatus || request.resource.data.verificationStatus in ['none', 'pending']))
+      ) || isValidStoryReactionUpdate() || isValidStoryCommentCountUpdate();
+      allow delete: if (isAuthenticated() && request.auth.uid == resource.data.authorId) || isAdmin();
+
       match /comments/{commentId} {
         allow read: if true;
-        allow write: if request.auth != null || isAdmin();
+        allow write: if isAuthenticated() || isAdmin();
       }
     }
+
     match /hashtags/{hashtag} {
       allow read: if true;
       allow write: if isAdmin();
     }
+
     match /reports/{reportId} {
       allow read: if isAdmin();
-      allow create: if request.auth != null; // Any logged-in user can create a report
-      allow update, delete: if (request.auth != null && request.auth.uid == resource.data.senderId) || isAdmin();
+      allow create: if isAuthenticated(); // Any logged-in user can create a report
+      allow update, delete: if (isAuthenticated() && request.auth.uid == resource.data.senderId) || isAdmin();
     }
+
     match /story_submissions/{submissionId} {
       allow read: if isAdmin();
       allow create: if true; // Allow anyone (including anonymous web users) to submit a story
-      allow update, delete: if (request.auth != null && request.auth.uid == resource.data.senderId) || isAdmin();
+      allow update, delete: if (isAuthenticated() && request.auth.uid == resource.data.senderId) || isAdmin();
     }
+
     match /chat_rooms/{chatId} {
-      allow read: if request.auth != null && (resource == null || request.auth.uid in resource.data.participants || isAdmin());
-      allow create: if request.auth != null && (request.auth.uid in request.resource.data.participants || isAdmin());
-      allow update: if request.auth != null && (request.auth.uid in resource.data.participants || isAdmin());
-      allow delete: if (request.auth != null && request.auth.uid in resource.data.participants) || isAdmin();
-      
+      allow read: if isAuthenticated() && (resource == null || request.auth.uid in resource.data.participants || isAdmin());
+      allow create: if isAuthenticated() && (request.auth.uid in request.resource.data.participants || isAdmin());
+      allow update: if isAuthenticated() && (request.auth.uid in resource.data.participants || isAdmin());
+      allow delete: if (isAuthenticated() && request.auth.uid in resource.data.participants) || isAdmin();
+
       match /messages/{messageId} {
-        allow read: if request.auth != null && (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
-        allow create: if request.auth != null && (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
-        allow update: if (request.auth != null && request.auth.uid == resource.data.senderId) || isAdmin();
-        allow delete: if request.auth != null && (request.auth.uid == resource.data.senderId || request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
+        allow read: if isAuthenticated() && (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
+        allow create: if isAuthenticated() && (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
+        allow update: if (isAuthenticated() && request.auth.uid == resource.data.senderId) || isAdmin();
+        allow delete: if isAuthenticated() && (request.auth.uid == resource.data.senderId || request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
       }
     }
+
     match /qr_sessions/{sessionId} {
       allow read, write: if true;
     }
+
     match /wedding_quest_players/{playerId} {
       allow read, write: if true;
     }
+
     match /wedding_quest_settings/{settingId} {
       allow read, write: if true;
     }
+
     match /wedding_quest_riddles/{riddleId} {
       allow read, write: if true;
     }
+
     match /awareness_meta/{docId} {
       allow read: if true;
       allow write: if isAdmin();
     }
+
     match /awareness_content/{docId} {
       allow read: if true;
       allow write: if isAdmin();

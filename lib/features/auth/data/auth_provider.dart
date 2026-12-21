@@ -7,6 +7,7 @@ import 'package:healing_milestones/core/models/user_model.dart';
 import 'package:healing_milestones/core/network/api_client.dart';
 import '../../../core/repositories/auth_repository.dart';
 import '../../../core/repositories/user_repository.dart';
+import '../../../core/services/push_notification_service.dart';
 import 'repository_providers.dart';
 
 enum AuthStatus { initial, unauthenticated, needsOnboarding, authenticated }
@@ -85,6 +86,7 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
               userModel: cachedUserModel,
             ),
           );
+          PushNotificationService.instance.syncDeviceToken();
         } catch (e) {
           print('Failed to parse cached user: $e');
         }
@@ -111,6 +113,8 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
             userModel: userModel,
           ),
         );
+        // Sync FCM device token in the background once authenticated
+        PushNotificationService.instance.syncDeviceToken();
       }
     } catch (e, st) {
       if (state.value?.userModel == null) {
@@ -143,6 +147,8 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove('cached_user_model_${currentState!.authUser!.uid}');
       }
+      // Remove this device's FCM token while Firebase auth is still active
+      await PushNotificationService.instance.unregisterDeviceToken();
       state = const AsyncValue.loading();
       await _authRepository.signOut();
       // Note: We don't manually set the state to unauthenticated here.

@@ -7,6 +7,7 @@ import 'core/theme/app_theme.dart';
 import 'core/router/app_router.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'core/theme/theme_provider.dart';
@@ -16,6 +17,7 @@ import 'features/accessibility/data/accessibility_providers.dart';
 import 'features/accessibility/presentation/widgets/greyscale_floating_overlay.dart';
 import 'core/services/app_update_service.dart';
 import 'core/services/ai_access_service.dart';
+import 'core/services/push_notification_service.dart';
 import 'shared/widgets/app_update_gate.dart';
 
 // UAT Mode providers (always disabled in release/production builds)
@@ -56,6 +58,9 @@ void main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
+  // Register top-level FCM background handler
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
   // Parallelize independent startup tasks to save 200-400ms
   late final SharedPreferences prefs;
   await Future.wait([
@@ -91,6 +96,9 @@ void main() async {
     () async {
       prefs = await SharedPreferences.getInstance();
     }(),
+
+    // Push Notifications (channels, foreground banners & token refresh listener)
+    PushNotificationService.instance.initialize(),
   ]);
 
   runApp(
@@ -109,6 +117,9 @@ class HealingMilestonesApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    PushNotificationService.instance.setNavigator((route) {
+      router.push(route);
+    });
     final accessibilityState = ref.watch(accessibilityProvider);
     final isDevicePreview = ref.watch(devicePreviewProvider);
     final themePalette = ref.watch(themeProvider);

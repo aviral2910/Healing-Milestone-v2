@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
@@ -28,6 +29,24 @@ class _LegalWebViewScreenState extends State<LegalWebViewScreen> {
       ..setBackgroundColor(Colors.transparent)
       ..setNavigationDelegate(
         NavigationDelegate(
+          onNavigationRequest: (NavigationRequest request) {
+            final uri = Uri.tryParse(request.url);
+            if (uri != null) {
+              final scheme = uri.scheme.toLowerCase();
+              final host = uri.host.toLowerCase();
+              final isExternal = scheme == 'mailto' ||
+                  scheme == 'tel' ||
+                  scheme == 'whatsapp' ||
+                  host == 'wa.me' ||
+                  host.endsWith('.whatsapp.com') ||
+                  host == 'whatsapp.com';
+              if (isExternal) {
+                launchUrl(uri, mode: LaunchMode.externalApplication);
+                return NavigationDecision.prevent;
+              }
+            }
+            return NavigationDecision.navigate;
+          },
           onPageStarted: (String url) {
             setState(() {
               _isLoading = true;

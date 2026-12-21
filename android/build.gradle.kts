@@ -17,6 +17,16 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+    val addCheckerQual = {
+        if (configurations.findByName("compileOnly") != null) {
+            dependencies.add("compileOnly", "org.checkerframework:checker-qual:3.49.3")
+        }
+    }
+    if (project.state.executed) {
+        addCheckerQual()
+    } else {
+        afterEvaluate { addCheckerQual() }
+    }
 }
 
 tasks.register<Delete>("clean") {

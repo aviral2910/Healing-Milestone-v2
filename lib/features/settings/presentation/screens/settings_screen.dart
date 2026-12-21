@@ -84,11 +84,29 @@ class SettingsScreen extends ConsumerWidget {
           ),
         _buildOptionCard(
           context,
+          icon: Icons.support_agent_rounded,
+          title: 'Help & Support Center',
+          subtitle: 'FAQs, WhatsApp support & order help',
+          onTap: () {
+            context.push(AppRoutes.help);
+          },
+        ),
+        _buildOptionCard(
+          context,
           icon: Icons.bug_report_outlined,
           title: 'Report a Bug',
           subtitle: 'Help us fix issues or glitches you noticed',
           onTap: () {
             _showReportBugSheet(context, ref);
+          },
+        ),
+        _buildOptionCard(
+          context,
+          icon: Icons.receipt_long_outlined,
+          title: 'Refund & Shipping Policy',
+          subtitle: 'Sticker delivery, cancellations & refunds',
+          onTap: () {
+            context.push(AppRoutes.refund);
           },
         ),
         _buildOptionCard(
