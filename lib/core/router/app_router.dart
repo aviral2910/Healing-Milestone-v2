@@ -18,6 +18,7 @@ import '../../features/profile/presentation/screens/user_list_screen.dart';
 import '../../features/connect/presentation/screens/connect_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../../features/settings/presentation/screens/legal_webview_screen.dart';
+import '../../features/settings/presentation/screens/notification_settings_screen.dart';
 import '../../features/settings/presentation/screens/theme_selection_screen.dart';
 import '../../features/settings/presentation/screens/accessibility_settings_screen.dart';
 import '../../features/uat/presentation/screens/uat_screen.dart';
@@ -373,6 +374,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.themeSelection,
         builder: (context, state) => const ThemeSelectionScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.notificationSettings,
+        builder: (context, state) => const NotificationSettingsScreen(),
       ),
       GoRoute(
         path: AppRoutes.accessibilitySettings,

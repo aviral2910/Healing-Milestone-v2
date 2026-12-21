@@ -28,6 +28,7 @@ class AppRoutes {
   static const String refund = '/refund';
   static const String contact = '/contact';
   static const String themeSelection = '/theme-selection';
+  static const String notificationSettings = '/notification-settings';
   static const String accessibilitySettings = '/accessibility-settings';
   static const String drafts = '/drafts';
   static const String adminSubmissions = '/admin-submissions';

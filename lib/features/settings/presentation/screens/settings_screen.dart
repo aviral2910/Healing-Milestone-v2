@@ -84,6 +84,15 @@ class SettingsScreen extends ConsumerWidget {
           ),
         _buildOptionCard(
           context,
+          icon: Icons.notifications_outlined,
+          title: 'Notifications',
+          subtitle: 'Customize push alerts for QR tags, orders & activity',
+          onTap: () {
+            context.push(AppRoutes.notificationSettings);
+          },
+        ),
+        _buildOptionCard(
+          context,
           icon: Icons.support_agent_rounded,
           title: 'Help & Support Center',
           subtitle: 'FAQs, WhatsApp support & order help',
