@@ -168,7 +168,6 @@ class _NotificationSettingsScreenState
 
   Widget _buildToggleTile({
     required IconData icon,
-    required Color iconColor,
     required String title,
     required String subtitle,
     required String prefKey,
@@ -176,6 +175,7 @@ class _NotificationSettingsScreenState
     String? warningWhenOff,
   }) {
     final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
     final val = _prefs[prefKey] ?? true;
 
     return Opacity(
@@ -184,9 +184,9 @@ class _NotificationSettingsScreenState
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
           color: theme.colorScheme.surface,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(22),
           border: Border.all(
-            color: theme.dividerColor.withValues(alpha: 0.25),
+            color: theme.dividerColor,
           ),
         ),
         child: Column(
@@ -194,17 +194,20 @@ class _NotificationSettingsScreenState
             SwitchListTile.adaptive(
               value: val,
               onChanged: enabled ? (v) => _updatePref(prefKey, v) : null,
-              activeTrackColor: const Color(0xFFD4AF37),
+              activeTrackColor: primary,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               secondary: Container(
-                width: 40,
-                height: 40,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.14),
+                  color: primary.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: primary.withValues(alpha: 0.22),
+                  ),
                 ),
-                child: Icon(icon, color: iconColor, size: 20),
+                child: Icon(icon, color: primary, size: 19),
               ),
               title: Text(
                 title,
@@ -218,8 +221,8 @@ class _NotificationSettingsScreenState
                 child: Text(
                   subtitle,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.textTheme.bodyMedium?.color
-                        ?.withValues(alpha: 0.7),
+                    fontSize: 12.5,
+                    height: 1.35,
                   ),
                 ),
               ),
@@ -326,37 +329,40 @@ class _NotificationSettingsScreenState
 
                 // Master Switch Card
                 Container(
-                  margin: const EdgeInsets.only(bottom: 20),
+                  margin: const EdgeInsets.only(bottom: 22),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        const Color(0xFFD4AF37).withValues(alpha: 0.18),
+                        theme.colorScheme.primary.withValues(alpha: 0.16),
                         theme.colorScheme.surface,
                       ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: const Color(0xFFD4AF37).withValues(alpha: 0.4),
+                      color: theme.colorScheme.primary.withValues(alpha: 0.35),
                     ),
                   ),
                   child: SwitchListTile.adaptive(
                     value: masterOn,
                     onChanged: (v) => _updatePref('enabled', v),
-                    activeTrackColor: const Color(0xFFD4AF37),
+                    activeTrackColor: theme.colorScheme.primary,
                     contentPadding:
                         const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                     secondary: Container(
                       width: 44,
                       height: 44,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD4AF37).withValues(alpha: 0.18),
+                        color: theme.colorScheme.primary.withValues(alpha: 0.16),
                         borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: theme.colorScheme.primary.withValues(alpha: 0.3),
+                        ),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.notifications_active_rounded,
-                        color: Color(0xFFD4AF37),
+                        color: theme.colorScheme.primary,
                       ),
                     ),
                     title: Text(
@@ -375,21 +381,20 @@ class _NotificationSettingsScreenState
                 ),
 
                 Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 10),
+                  padding: const EdgeInsets.only(left: 8, bottom: 10),
                   child: Text(
                     'CATEGORIES',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      letterSpacing: 1.2,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      letterSpacing: 1.4,
                       fontWeight: FontWeight.w700,
-                      color: theme.textTheme.bodyMedium?.color
-                          ?.withValues(alpha: 0.55),
+                      fontSize: 11,
+                      color: theme.colorScheme.primary.withValues(alpha: 0.78),
                     ),
                   ),
                 ),
 
                 _buildToggleTile(
                   icon: Icons.directions_car_filled_rounded,
-                  iconColor: const Color(0xFFD4AF37),
                   title: 'Vehicle QR & Safety Alerts',
                   subtitle:
                       'Blocked parking, lights on, towing, emergency scans & low call credits',
@@ -400,7 +405,6 @@ class _NotificationSettingsScreenState
                 ),
                 _buildToggleTile(
                   icon: Icons.local_shipping_rounded,
-                  iconColor: const Color(0xFF8B5CF6),
                   title: 'Sticker Orders & Delivery',
                   subtitle: 'Print, dispatch, AWB tracking & delivery updates',
                   prefKey: 'orders',
@@ -408,7 +412,6 @@ class _NotificationSettingsScreenState
                 ),
                 _buildToggleTile(
                   icon: Icons.chat_bubble_outline_rounded,
-                  iconColor: const Color(0xFF38BDF8),
                   title: 'Comments',
                   subtitle: 'When someone comments on your stories or milestones',
                   prefKey: 'comments',
@@ -416,7 +419,6 @@ class _NotificationSettingsScreenState
                 ),
                 _buildToggleTile(
                   icon: Icons.favorite_border_rounded,
-                  iconColor: const Color(0xFFF43F5E),
                   title: 'Likes & Reactions',
                   subtitle: 'When someone reacts to your stories or milestones',
                   prefKey: 'reactions',
@@ -424,7 +426,6 @@ class _NotificationSettingsScreenState
                 ),
                 _buildToggleTile(
                   icon: Icons.people_outline_rounded,
-                  iconColor: const Color(0xFFF59E0B),
                   title: 'Followers & Verification',
                   subtitle:
                       'New followers, journey followers & badge verification updates',
@@ -433,7 +434,6 @@ class _NotificationSettingsScreenState
                 ),
                 _buildToggleTile(
                   icon: Icons.mark_chat_unread_outlined,
-                  iconColor: const Color(0xFF10B981),
                   title: 'Messages & Chat Requests',
                   subtitle: 'New chat requests and accepted conversations',
                   prefKey: 'chat',

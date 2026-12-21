@@ -23,11 +23,124 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final surface = theme.colorScheme.surface;
     final user = ref.watch(currentUserProvider);
     final periodEnabled = ref.watch(periodCycleEnabledProvider);
     final autoSaveEnabled = ref.watch(draftAutoSaveProvider);
 
     final List<Widget> sections = [];
+
+    // Sleek Theme-Native Account Header Card
+    if (user != null) {
+      final displayName = user.displayName.trim().isNotEmpty
+          ? user.displayName.trim()
+          : 'Healing Member';
+      final subtitleLine =
+          (user.username != null && user.username!.trim().isNotEmpty)
+              ? '@${user.username!.trim()}'
+              : user.email;
+      final avatarUrl = user.profilePicture;
+      sections.add(
+        Container(
+          margin: const EdgeInsets.only(bottom: 22),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                primary.withValues(alpha: 0.14),
+                surface,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: primary.withValues(alpha: 0.28),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: primary.withValues(alpha: 0.16),
+                  border: Border.all(
+                    color: primary.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                  image: (avatarUrl != null && avatarUrl.isNotEmpty)
+                      ? DecorationImage(
+                          image: NetworkImage(avatarUrl),
+                          fit: BoxFit.cover,
+                        )
+                      : null,
+                ),
+                child: (avatarUrl == null || avatarUrl.isEmpty)
+                    ? Center(
+                        child: Text(
+                          displayName[0].toUpperCase(),
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: primary,
+                            fontSize: 20,
+                          ),
+                        ),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitleLine,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (menuContext == MenuContext.home)
+                TextButton(
+                  onPressed: () => context.push(AppRoutes.editProfile),
+                  style: TextButton.styleFrom(
+                    foregroundColor: primary,
+                    backgroundColor: primary.withValues(alpha: 0.12),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                  child: const Text(
+                    'Edit',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
 
     if (menuContext == MenuContext.home) {
       sections.addAll([
@@ -37,23 +150,20 @@ class SettingsScreen extends ConsumerWidget {
           items: [
             _SettingsRowData(
               icon: Icons.notifications_outlined,
-              iconColor: const Color(0xFFD4AF37),
               title: 'Notifications',
               subtitle: 'Push alerts for QR tags, orders & activity',
               onTap: () => context.push(AppRoutes.notificationSettings),
             ),
             _SettingsRowData(
               icon: Icons.palette_outlined,
-              iconColor: const Color(0xFF8B5CF6),
               title: 'Theme & Appearance',
-              subtitle: 'Customize your visual experience',
+              subtitle: 'Customize your visual palette',
               onTap: () => context.push(AppRoutes.themeSelection),
             ),
             _SettingsRowData(
               icon: Icons.text_format_rounded,
-              iconColor: const Color(0xFF38BDF8),
               title: 'Text & Accessibility',
-              subtitle: 'Adjust text size, reading mode & contrast',
+              subtitle: 'Reading mode, font size & contrast',
               onTap: () => context.push(AppRoutes.accessibilitySettings),
             ),
           ],
@@ -65,11 +175,10 @@ class SettingsScreen extends ConsumerWidget {
             items: [
               _SettingsRowData(
                 icon: Icons.calendar_month_rounded,
-                iconColor: const Color(0xFFF43F5E),
                 title: 'Period Cycle Tracker',
                 subtitle: periodEnabled
                     ? 'Enabled in Medical Vault · Tap to open'
-                    : 'Show private cycle tracking in Medical Vault',
+                    : 'Private cycle tracking in Medical Vault',
                 onTap: () {
                   if (periodEnabled) {
                     Navigator.of(context).push(
@@ -85,7 +194,7 @@ class SettingsScreen extends ConsumerWidget {
                 },
                 trailing: Switch.adaptive(
                   value: periodEnabled,
-                  activeTrackColor: const Color(0xFFD4AF37),
+                  activeTrackColor: primary,
                   onChanged: (val) {
                     ref
                         .read(periodCycleEnabledProvider.notifier)
@@ -101,16 +210,14 @@ class SettingsScreen extends ConsumerWidget {
           items: [
             _SettingsRowData(
               icon: Icons.support_agent_rounded,
-              iconColor: const Color(0xFF10B981),
               title: 'Help & Support Center',
               subtitle: 'FAQs, WhatsApp support & order help',
               onTap: () => context.push(AppRoutes.help),
             ),
             _SettingsRowData(
               icon: Icons.bug_report_outlined,
-              iconColor: const Color(0xFFF59E0B),
               title: 'Report a Bug',
-              subtitle: 'Help us fix issues or glitches you noticed',
+              subtitle: 'Share glitches or issues you noticed',
               onTap: () => _showReportBugSheet(context, ref),
             ),
           ],
@@ -121,23 +228,23 @@ class SettingsScreen extends ConsumerWidget {
           items: [
             _SettingsRowData(
               icon: Icons.receipt_long_outlined,
-              iconColor: const Color(0xFF94A3B8),
               title: 'Refund & Shipping Policy',
               subtitle: 'Sticker delivery, cancellations & refunds',
+              mutedIcon: true,
               onTap: () => context.push(AppRoutes.refund),
             ),
             _SettingsRowData(
               icon: Icons.privacy_tip_outlined,
-              iconColor: const Color(0xFF94A3B8),
               title: 'Privacy Policy',
               subtitle: 'How we protect your personal data',
+              mutedIcon: true,
               onTap: () => context.push(AppRoutes.privacy),
             ),
             _SettingsRowData(
               icon: Icons.gavel_rounded,
-              iconColor: const Color(0xFF94A3B8),
               title: 'Terms of Service',
               subtitle: 'Platform rules and terms of use',
+              mutedIcon: true,
               onTap: () => context.push(AppRoutes.terms),
             ),
           ],
@@ -149,9 +256,9 @@ class SettingsScreen extends ConsumerWidget {
             items: [
               _SettingsRowData(
                 icon: Icons.developer_mode_outlined,
-                iconColor: const Color(0xFFA855F7),
                 title: 'UAT Mode',
                 subtitle: 'Testing features and sample data',
+                mutedIcon: true,
                 onTap: () => context.push(AppRoutes.uat),
               ),
             ],
@@ -163,7 +270,6 @@ class SettingsScreen extends ConsumerWidget {
             if (user != null)
               _SettingsRowData(
                 icon: Icons.logout_rounded,
-                iconColor: Colors.redAccent,
                 title: 'Logout',
                 subtitle: 'Sign out of your account securely',
                 isDestructive: true,
@@ -172,7 +278,6 @@ class SettingsScreen extends ConsumerWidget {
             else
               _SettingsRowData(
                 icon: Icons.login_rounded,
-                iconColor: const Color(0xFFD4AF37),
                 title: 'Sign In',
                 subtitle: 'Log in to access your profile & tags',
                 onTap: () => context.push(AppRoutes.login),
@@ -188,21 +293,18 @@ class SettingsScreen extends ConsumerWidget {
           items: [
             _SettingsRowData(
               icon: Icons.edit_outlined,
-              iconColor: const Color(0xFFD4AF37),
               title: 'Edit Profile',
               subtitle: 'Update your name, bio & photo',
               onTap: () => context.push(AppRoutes.editProfile),
             ),
             _SettingsRowData(
               icon: Icons.drafts_outlined,
-              iconColor: const Color(0xFF38BDF8),
               title: 'My Drafts',
               subtitle: 'Manage your saved story drafts',
               onTap: () => context.push(AppRoutes.drafts),
             ),
             _SettingsRowData(
               icon: Icons.save_outlined,
-              iconColor: const Color(0xFF10B981),
               title: 'Auto-Save Drafts',
               subtitle: 'Automatically save while writing posts',
               onTap: () {
@@ -212,7 +314,7 @@ class SettingsScreen extends ConsumerWidget {
               },
               trailing: Switch.adaptive(
                 value: autoSaveEnabled,
-                activeTrackColor: const Color(0xFFD4AF37),
+                activeTrackColor: primary,
                 onChanged: (val) {
                   ref.read(draftAutoSaveProvider.notifier).toggleAutoSave(val);
                 },
@@ -226,18 +328,16 @@ class SettingsScreen extends ConsumerWidget {
           items: [
             _SettingsRowData(
               icon: Icons.notifications_outlined,
-              iconColor: const Color(0xFFD4AF37),
               title: 'Notifications',
               subtitle: 'Customize push alerts for QR tags & activity',
               onTap: () => context.push(AppRoutes.notificationSettings),
             ),
             _SettingsRowData(
               icon: Icons.calendar_month_rounded,
-              iconColor: const Color(0xFFF43F5E),
               title: 'Period Cycle Tracker',
               subtitle: periodEnabled
                   ? 'Enabled in Medical Vault · Tap to open'
-                  : 'Show private cycle tracking in Medical Vault',
+                  : 'Private cycle tracking in Medical Vault',
               onTap: () {
                 if (periodEnabled) {
                   Navigator.of(context).push(
@@ -253,7 +353,7 @@ class SettingsScreen extends ConsumerWidget {
               },
               trailing: Switch.adaptive(
                 value: periodEnabled,
-                activeTrackColor: const Color(0xFFD4AF37),
+                activeTrackColor: primary,
                 onChanged: (val) {
                   ref
                       .read(periodCycleEnabledProvider.notifier)
@@ -269,14 +369,13 @@ class SettingsScreen extends ConsumerWidget {
           items: [
             _SettingsRowData(
               icon: Icons.logout_rounded,
-              iconColor: const Color(0xFFF59E0B),
               title: 'Logout',
               subtitle: 'Sign out of your account securely',
+              mutedIcon: true,
               onTap: () => LogoutButton.showLogoutDialog(context, ref),
             ),
             _SettingsRowData(
               icon: Icons.delete_forever_rounded,
-              iconColor: Colors.redAccent,
               title: 'Delete Account',
               subtitle: 'Permanently remove your account and data',
               isDestructive: true,
@@ -291,21 +390,21 @@ class SettingsScreen extends ConsumerWidget {
       appBar: AppBar(
         title: Text(
           menuContext == MenuContext.home ? 'Settings' : 'Profile Settings',
-          style: theme.textTheme.headlineSmall?.copyWith(
+          style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w800,
-            fontSize: 20,
+            fontSize: 19,
           ),
         ),
         centerTitle: true,
-        backgroundColor: theme.scaffoldBackgroundColor,
+        backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 36),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
         children: sections,
       ),
     );
@@ -317,30 +416,33 @@ class SettingsScreen extends ConsumerWidget {
     required List<_SettingsRowData> items,
   }) {
     final theme = Theme.of(context);
+    final surface = theme.colorScheme.surface;
+    final primary = theme.colorScheme.primary;
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
+      padding: const EdgeInsets.only(bottom: 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.only(left: 6, bottom: 8),
+            padding: const EdgeInsets.only(left: 8, bottom: 8),
             child: Text(
               title,
-              style: theme.textTheme.labelSmall?.copyWith(
-                letterSpacing: 1.2,
+              style: theme.textTheme.titleMedium?.copyWith(
+                letterSpacing: 1.4,
                 fontWeight: FontWeight.w700,
                 fontSize: 11,
-                color: theme.textTheme.bodyMedium?.color
-                    ?.withValues(alpha: 0.52),
+                color: primary.withValues(alpha: 0.78),
               ),
             ),
           ),
           Container(
             decoration: BoxDecoration(
-              color: theme.cardColor,
-              borderRadius: BorderRadius.circular(18),
+              color: surface,
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: theme.dividerColor.withValues(alpha: 0.22),
+                color: theme.dividerColor,
+                width: 1,
               ),
             ),
             clipBehavior: Clip.antiAlias,
@@ -354,7 +456,7 @@ class SettingsScreen extends ConsumerWidget {
                       thickness: 1,
                       indent: 68,
                       endIndent: 16,
-                      color: theme.dividerColor.withValues(alpha: 0.14),
+                      color: theme.dividerColor.withValues(alpha: 0.6),
                     ),
                 ],
               ],
@@ -367,25 +469,34 @@ class SettingsScreen extends ConsumerWidget {
 
   Widget _buildGroupRow(BuildContext context, _SettingsRowData item) {
     final theme = Theme.of(context);
-    final accent =
-        item.isDestructive ? Colors.redAccent : item.iconColor;
+    final primary = theme.colorScheme.primary;
+    final secondary = theme.colorScheme.secondary;
+    final iconColor = item.isDestructive
+        ? Colors.redAccent
+        : item.mutedIcon
+            ? secondary
+            : primary;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: item.onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
               Container(
-                width: 40,
-                height: 40,
+                width: 38,
+                height: 38,
                 decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.13),
+                  color: iconColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: iconColor.withValues(alpha: 0.22),
+                    width: 1,
+                  ),
                 ),
-                child: Icon(item.icon, color: accent, size: 20),
+                child: Icon(item.icon, color: iconColor, size: 19),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -397,7 +508,7 @@ class SettingsScreen extends ConsumerWidget {
                       style: theme.textTheme.titleMedium?.copyWith(
                         color: item.isDestructive
                             ? Colors.redAccent
-                            : theme.textTheme.bodyMedium?.color,
+                            : theme.colorScheme.onSurface,
                         fontWeight: FontWeight.w700,
                         fontSize: 15,
                       ),
@@ -406,9 +517,8 @@ class SettingsScreen extends ConsumerWidget {
                     Text(
                       item.subtitle,
                       style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.textTheme.bodySmall?.color
-                            ?.withValues(alpha: 0.62),
                         fontSize: 12.5,
+                        height: 1.35,
                       ),
                     ),
                   ],
@@ -419,7 +529,7 @@ class SettingsScreen extends ConsumerWidget {
                   Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
-                    color: theme.iconTheme.color?.withValues(alpha: 0.38),
+                    color: secondary.withValues(alpha: 0.6),
                   ),
             ],
           ),
@@ -837,20 +947,20 @@ String errorMessage = e.toString();
 
 class _SettingsRowData {
   final IconData icon;
-  final Color iconColor;
   final String title;
   final String subtitle;
   final VoidCallback? onTap;
   final bool isDestructive;
+  final bool mutedIcon;
   final Widget? trailing;
 
   const _SettingsRowData({
     required this.icon,
-    required this.iconColor,
     required this.title,
     required this.subtitle,
     this.onTap,
     this.isDestructive = false,
+    this.mutedIcon = false,
     this.trailing,
   });
 }
