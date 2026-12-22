@@ -80,16 +80,16 @@ class _PostContentScreenState extends ConsumerState<PostContentScreen> {
                 theme: theme,
                 icon: Icons.auto_awesome,
                 title: AiAccessService.storyMode == AiFeatureMode.paid
-                    ? 'Guided Story (AI • PRO)'
-                    : 'Guided Story (AI)',
+                    ? 'AI Story Assistant • PRO'
+                    : 'AI Story Assistant',
                 subtitle:
-                    'Answer a few simple questions and let our AI draft an inspiring, deeply felt story for you.',
+                    'Answer simple questions or refine your own rough draft with AI.',
                 isHighlighted: true,
                 onTap: () {
                   if (AiAccessService.storyMode == AiFeatureMode.paid) {
                     AiAccessService.showUpgradePrompt(
                       context,
-                      featureName: 'Guided Story (AI)',
+                      featureName: 'AI Story Assistant',
                     );
                     return;
                   }
@@ -101,8 +101,9 @@ class _PostContentScreenState extends ConsumerState<PostContentScreen> {
             _buildChoiceCard(
               theme: theme,
               icon: Icons.edit_note_rounded,
-              title: 'Write Freely',
-              subtitle: 'Start with a blank canvas and share your story entirely your way.',
+              title: 'Write on Your Own',
+              subtitle:
+                  'Write freely in your own plain language — no questions, no AI.',
               onTap: () {
                 context.push(AppRoutes.createPostManual);
               },
