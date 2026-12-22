@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/network/api_client.dart';
 import 'create_vehicle_tag_screen.dart';
+import '../widgets/ice_contact_editor.dart';
 import 'vehicle_tag_scan_screen.dart';
 
 class VehicleQrScreen extends ConsumerStatefulWidget {
@@ -399,31 +400,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
     );
   }
 
-  bool _arePhonesSame(String a, String b) {
-    final da = a.replaceAll(RegExp(r'\D'), '');
-    final db = b.replaceAll(RegExp(r'\D'), '');
-    if (da.isEmpty || db.isEmpty) return false;
-    final ta = da.length >= 10 ? da.substring(da.length - 10) : da;
-    final tb = db.length >= 10 ? db.substring(db.length - 10) : db;
-    return ta == tb;
-  }
-
-  Map<String, String>? _findSavedIceOtherThan(String excludeCode) {
-    for (final item in _tags) {
-      final c = (item['tagCode'] ?? '').toString();
-      if (c == excludeCode) continue;
-      final phone = (item['iceContactPhone'] ?? '').toString().trim();
-      if (phone.isNotEmpty) {
-        return {
-          'bloodGroup': (item['iceBloodGroup'] ?? '').toString().trim(),
-          'contactName': (item['iceContactName'] ?? '').toString().trim(),
-          'contactPhone': phone,
-        };
-      }
-    }
-    return null;
-  }
-
   Future<void> _openEditSheet(
     Map<String, dynamic> tag, {
     bool focusIce = false,
@@ -436,15 +412,13 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
         TextEditingController(text: (tag['vehicleLabel'] ?? '') as String);
     final phoneCtrl =
         TextEditingController(text: (tag['whatsappNumber'] ?? '') as String);
-    final iceBloodCtrl =
-        TextEditingController(text: (tag['iceBloodGroup'] ?? '') as String);
+    String iceBloodGroup = (tag['iceBloodGroup'] ?? '') as String;
     final iceNameCtrl =
         TextEditingController(text: (tag['iceContactName'] ?? '') as String);
     final icePhoneCtrl =
         TextEditingController(text: (tag['iceContactPhone'] ?? '') as String);
     bool privacyMode = !((tag['showPhone'] as bool?) ?? false);
     bool showIce = focusIce ? true : ((tag['showIce'] as bool?) ?? false);
-    final savedIce = _findSavedIceOtherThan(code);
     bool saving = false;
     String? sheetError;
 
@@ -582,155 +556,23 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    // Emergency (ICE) Contact Section
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: sheetTheme.colorScheme.error
-                            .withValues(alpha: 0.06),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: sheetTheme.colorScheme.error
-                              .withValues(alpha: 0.30),
-                        ),
+                    IceContactEditor(
+                      showIce: showIce,
+                      onToggleShowIce: (v) => setSheetState(() => showIce = v),
+                      nameController: iceNameCtrl,
+                      phoneController: icePhoneCtrl,
+                      bloodGroup: iceBloodGroup,
+                      onBloodGroupChanged: (bg) =>
+                          setSheetState(() => iceBloodGroup = bg),
+                      driverPhone: phoneCtrl.text,
+                      suggestions: collectIceSuggestions(
+                        _tags,
+                        currentDriverPhone: phoneCtrl.text,
+                        excludeTagCode: code,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.medical_services_outlined,
-                                size: 17,
-                                color: sheetTheme.colorScheme.error,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Emergency (ICE) Contact',
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                    color: sheetTheme.colorScheme.error,
-                                  ),
-                                ),
-                              ),
-                              Switch.adaptive(
-                                value: showIce,
-                                activeTrackColor: sheetTheme.colorScheme.error,
-                                onChanged: (v) =>
-                                    setSheetState(() => showIce = v),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            'Use a family member or friend\'s number — do not enter your own vehicle contact number.',
-                            style: GoogleFonts.lora(
-                              fontSize: 11.5,
-                              color: sheetTheme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          if (savedIce != null) ...[
-                            const SizedBox(height: 8),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () {
-                                setSheetState(() {
-                                  showIce = true;
-                                  iceBloodCtrl.text =
-                                      savedIce['bloodGroup'] ?? '';
-                                  iceNameCtrl.text =
-                                      savedIce['contactName'] ?? '';
-                                  icePhoneCtrl.text =
-                                      savedIce['contactPhone'] ?? '';
-                                  sheetError = null;
-                                });
-                              },
-                              child: Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: accent.withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Use saved ICE: ${(savedIce['contactName'] ?? '').isNotEmpty ? savedIce['contactName'] : 'Emergency'} • ${savedIce['contactPhone']}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: accent,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Apply',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: accent,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (showIce) ...[
-                            const SizedBox(height: 10),
-                            _sheetField(
-                              theme: sheetTheme,
-                              controller: iceNameCtrl,
-                              label: 'EMERGENCY CONTACT NAME',
-                              hint: 'e.g. Dad / Spouse',
-                            ),
-                            const SizedBox(height: 10),
-                            _sheetField(
-                              theme: sheetTheme,
-                              controller: icePhoneCtrl,
-                              label: 'EMERGENCY PHONE (DIFFERENT FROM YOURS)',
-                              hint: '10-digit family member mobile',
-                              keyboardType: TextInputType.phone,
-                              onChanged: (_) => setSheetState(() {
-                                if (sheetError != null) sheetError = null;
-                              }),
-                            ),
-                            const SizedBox(height: 10),
-                            _sheetField(
-                              theme: sheetTheme,
-                              controller: iceBloodCtrl,
-                              label: 'BLOOD GROUP (OPTIONAL)',
-                              hint: 'e.g. O+, B+, AB-',
-                              caps: TextCapitalization.characters,
-                            ),
-                            if (_arePhonesSame(
-                              phoneCtrl.text,
-                              icePhoneCtrl.text,
-                            )) ...[
-                              const SizedBox(height: 8),
-                              Text(
-                                'Emergency (ICE) number cannot be the same as your vehicle contact number.',
-                                style: TextStyle(
-                                  color: sheetTheme.colorScheme.error,
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ],
-                      ),
+                      onChanged: () => setSheetState(() {
+                        if (sheetError != null) sheetError = null;
+                      }),
                     ),
                     const SizedBox(height: 18),
                     SizedBox(
@@ -770,13 +612,13 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                   return;
                                 }
                                 if (showIce &&
-                                    _arePhonesSame(
+                                    areIcePhonesSame(
                                       phoneCtrl.text,
                                       icePhoneCtrl.text,
                                     )) {
                                   setSheetState(() {
                                     sheetError =
-                                        'Emergency (ICE) contact number cannot be the same as your vehicle contact number.';
+                                        'Emergency (ICE) contact number cannot be the same as this vehicle driver\'s contact number.';
                                   });
                                   return;
                                 }
@@ -790,7 +632,7 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                       'whatsappNumber': phoneCtrl.text.trim(),
                                       'showPhone': !privacyMode,
                                       'showIce': showIce,
-                                      'iceBloodGroup': iceBloodCtrl.text.trim(),
+                                      'iceBloodGroup': iceBloodGroup.trim(),
                                       'iceContactName': iceNameCtrl.text.trim(),
                                       'iceContactPhone':
                                           icePhoneCtrl.text.trim(),
