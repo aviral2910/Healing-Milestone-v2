@@ -299,6 +299,123 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
     }
   }
 
+  void _showPrivacyShieldInfoSheet() {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: theme.colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(Icons.shield_outlined, color: primary, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Privacy Shield',
+                      style: GoogleFonts.outfit(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'Privacy Shield keeps your phone number and emergency (ICE) contact hidden on your Vehicle QR scan page, enabling private alerts and masked voice calling.',
+                style: GoogleFonts.lora(
+                  fontSize: 13.5,
+                  height: 1.5,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: primary.withValues(alpha: 0.25)),
+                ),
+                child: Text(
+                  'Privacy Shield plans and call credits are managed on your Healing Milestones web account (healingmilestones.in/tag). Once active on your account, it syncs automatically here.',
+                  style: GoogleFonts.outfit(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.45,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _loadTags(silent: true);
+                      },
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: const Text('Refresh Status'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: const Text('Got it'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openCreateWizard() async {
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
@@ -568,8 +685,13 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                             style: GoogleFonts.lora(fontSize: 12),
                           ),
                           value: privacyMode,
-                          onChanged: (v) =>
-                              setSheetState(() => privacyMode = v),
+                          onChanged: (v) {
+                            if (v && !_hasPrivacyShield) {
+                              _showPrivacyShieldInfoSheet();
+                              return;
+                            }
+                            setSheetState(() => privacyMode = v);
+                          },
                         ),
                       ),
                     ),
@@ -1465,14 +1587,7 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                     onTap: () {
                                       final hide = showPhone;
                                       if (hide && !_hasPrivacyShield) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              'Privacy Shield is not active on this account.',
-                                            ),
-                                          ),
-                                        );
+                                        _showPrivacyShieldInfoSheet();
                                         return;
                                       }
                                       _patchVehicleTags(
