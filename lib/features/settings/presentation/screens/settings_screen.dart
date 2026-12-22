@@ -7,6 +7,7 @@ import '../../../period_cycle/presentation/screens/period_cycle_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/features/auth/data/auth_provider.dart';
+import 'package:healing_milestones/core/network/api_client.dart';
 import 'package:healing_milestones/core/presentation/widgets/logout_button.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 
@@ -853,10 +854,11 @@ class _ReportBugSheetState extends ConsumerState<_ReportBugSheet> {
     try {
       final currentUser = ref.read(currentUserProvider);
       final platformName = Theme.of(context).platform.name;
-      await FirebaseFirestore.instance.collection('reports').add({
+      final title = _titleController.text.trim();
+      final docRef = await FirebaseFirestore.instance.collection('reports').add({
         'type': 'bug',
         'category': _selectedCategory,
-        'title': _titleController.text.trim(),
+        'title': title,
         'description': description,
         'senderId': widget.authUser.uid,
         'senderEmail': widget.authUser.email,
@@ -865,6 +867,21 @@ class _ReportBugSheetState extends ConsumerState<_ReportBugSheet> {
         'status': 'open',
         'createdAt': FieldValue.serverTimestamp(),
       });
+      try {
+        final dio = ref.read(apiClientProvider).dio;
+        await dio.post(
+          '/api/support/bug-report',
+          data: {
+            'category': _selectedCategory,
+            'title': title,
+            'description': description,
+            'platform': platformName,
+            'firestoreReportId': docRef.id,
+          },
+        );
+      } catch (e) {
+        debugPrint('[ReportBug] Email notification request failed: $e');
+      }
       if (!mounted) return;
       _closeSheet(true);
     } catch (_) {
