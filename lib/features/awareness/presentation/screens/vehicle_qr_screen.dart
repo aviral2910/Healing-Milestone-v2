@@ -1075,6 +1075,71 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                               ],
                             ),
                           ),
+                          // Low Masked Calls Warning Banner (< 2 calls or < 1 per vehicle)
+                          Builder(
+                            builder: (_) {
+                              if (!_hasPrivacyShield) {
+                                return const SizedBox.shrink();
+                              }
+                              final callsLeft =
+                                  (_privacyPlan?['totalCallsRemaining'] as num?)
+                                          ?.toInt() ??
+                                      0;
+                              final vehicleCount = _tags
+                                  .map((t) =>
+                                      (t['vehicleNumber'] as String?)?.trim() ??
+                                      '')
+                                  .where((v) => v.isNotEmpty)
+                                  .toSet()
+                                  .length;
+                              final threshold =
+                                  vehicleCount > 2 ? vehicleCount : 2;
+                              if (callsLeft >= threshold) {
+                                return const SizedBox.shrink();
+                              }
+                              final isZero = callsLeft == 0;
+                              final alertColor = isZero
+                                  ? theme.colorScheme.error
+                                  : const Color(0xFFF59E0B);
+                              return Container(
+                                margin: const EdgeInsets.only(top: 12),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: alertColor.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: alertColor.withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Icon(
+                                      isZero
+                                          ? Icons.error_outline_rounded
+                                          : Icons.warning_amber_rounded,
+                                      size: 18,
+                                      color: alertColor,
+                                    ),
+                                    const SizedBox(width: 9),
+                                    Expanded(
+                                      child: Text(
+                                        isZero
+                                            ? '0 masked calls left — masked driver & emergency (ICE) calls won\'t connect until you top up on healingmilestones.in/tag.'
+                                            : 'Low masked calls ($callsLeft left${vehicleCount > 1 ? ' across $vehicleCount vehicles' : ''}). Keep at least 2 calls (or 1 per vehicle) so masked driver & ICE calls stay active.',
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          height: 1.4,
+                                          color: alertColor,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                         ],
                         const SizedBox(height: 16),
                         SizedBox(
@@ -1553,7 +1618,89 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                 }),
                               ),
                               const SizedBox(height: 14),
-                              // Sleek 3-Pill Horizontal Controls (syncs all QRs on this vehicle)
+                              // Dedicated Privacy Shield ON/OFF Toggle Row
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: !showPhone
+                                      ? primary.withValues(alpha: 0.1)
+                                      : theme.colorScheme.onSurface
+                                          .withValues(alpha: 0.04),
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: !showPhone
+                                        ? primary.withValues(alpha: 0.35)
+                                        : theme.dividerColor,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      !showPhone
+                                          ? Icons.shield_outlined
+                                          : Icons.phone_outlined,
+                                      size: 18,
+                                      color: !showPhone
+                                          ? primary
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            !showPhone
+                                                ? 'Privacy Shield ON'
+                                                : 'Privacy Shield OFF',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w800,
+                                              color: !showPhone
+                                                  ? primary
+                                                  : theme.colorScheme.onSurface,
+                                            ),
+                                          ),
+                                          Text(
+                                            !showPhone
+                                                ? 'Numbers hidden · Masked driver & ICE calls'
+                                                : 'Direct call · Phone numbers visible on scan',
+                                            style: GoogleFonts.lora(
+                                              fontSize: 11,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Switch.adaptive(
+                                      value: !showPhone,
+                                      activeThumbColor: primary,
+                                      onChanged: (turnOn) {
+                                        if (turnOn && !_hasPrivacyShield) {
+                                          _showPrivacyShieldInfoSheet();
+                                          return;
+                                        }
+                                        _patchVehicleTags(
+                                          qrs
+                                              .map((q) =>
+                                                  (q['tagCode'] ?? '') as String)
+                                              .where((c) => c.isNotEmpty)
+                                              .toList(),
+                                          {'showPhone': !turnOn},
+                                        );
+                                      },
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              // Active & DND Controls (syncs all QRs on this vehicle)
                               Wrap(
                                 spacing: 8,
                                 runSpacing: 8,
@@ -1573,32 +1720,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                           .toList(),
                                       {'isActive': !isActive},
                                     ),
-                                  ),
-                                  _controlPill(
-                                    theme: theme,
-                                    icon: !showPhone
-                                        ? Icons.shield_outlined
-                                        : Icons.phone_outlined,
-                                    label: !showPhone
-                                        ? 'Privacy Shield ON'
-                                        : 'Direct Call',
-                                    active: !showPhone,
-                                    activeColor: primary,
-                                    onTap: () {
-                                      final hide = showPhone;
-                                      if (hide && !_hasPrivacyShield) {
-                                        _showPrivacyShieldInfoSheet();
-                                        return;
-                                      }
-                                      _patchVehicleTags(
-                                        qrs
-                                            .map((q) =>
-                                                (q['tagCode'] ?? '') as String)
-                                            .where((c) => c.isNotEmpty)
-                                            .toList(),
-                                        {'showPhone': !hide},
-                                      );
-                                    },
                                   ),
                                   _controlPill(
                                     theme: theme,
