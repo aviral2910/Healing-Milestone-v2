@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/network/api_client.dart';
 import 'create_vehicle_tag_screen.dart';
@@ -305,6 +306,23 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
       ),
     );
     if (created == true) {
+      await _loadTags(silent: true);
+    }
+  }
+
+  Future<void> _openQrScanner() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const _VehicleQrScannerScreen(),
+      ),
+    );
+    if (code == null || code.isEmpty || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => VehicleTagScanScreen(tagCode: code),
+      ),
+    );
+    if (mounted) {
       await _loadTags(silent: true);
     }
   }
@@ -710,6 +728,11 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
       appBar: AppBar(
         title: const Text('My Vehicle QR'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            tooltip: 'Scan Vehicle QR',
+            onPressed: _openQrScanner,
+          ),
           if (user != null)
             IconButton(
               icon: const Icon(Icons.add_circle_outline_rounded),
@@ -1749,6 +1772,124 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _VehicleQrScannerScreen extends StatefulWidget {
+  const _VehicleQrScannerScreen();
+
+  @override
+  State<_VehicleQrScannerScreen> createState() =>
+      _VehicleQrScannerScreenState();
+}
+
+class _VehicleQrScannerScreenState extends State<_VehicleQrScannerScreen> {
+  final MobileScannerController _controller = MobileScannerController();
+  bool _handled = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  String? _extractTagCode(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null && uri.pathSegments.isNotEmpty) {
+      final tagIdx = uri.pathSegments.indexWhere(
+        (s) => s.toLowerCase() == 'tag',
+      );
+      if (tagIdx != -1 && tagIdx + 1 < uri.pathSegments.length) {
+        final candidate = uri.pathSegments[tagIdx + 1].trim().toUpperCase();
+        if (RegExp(r'^[A-Z0-9]{4,20}$').hasMatch(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    final upper = trimmed.toUpperCase();
+    if (RegExp(r'^[A-Z0-9]{4,20}$').hasMatch(upper)) {
+      return upper;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        title: Text(
+          'Scan Vehicle QR',
+          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.flash_on_rounded),
+            tooltip: 'Toggle Flash',
+            onPressed: () => _controller.toggleTorch(),
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          MobileScanner(
+            controller: _controller,
+            onDetect: (capture) {
+              if (_handled) return;
+              for (final barcode in capture.barcodes) {
+                final val = barcode.rawValue;
+                if (val == null) continue;
+                final code = _extractTagCode(val);
+                if (code != null) {
+                  _handled = true;
+                  Navigator.of(context).pop(code);
+                  return;
+                }
+              }
+            },
+          ),
+          Center(
+            child: Container(
+              width: 240,
+              height: 240,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: primary, width: 2.5),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 44,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.72),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: primary.withValues(alpha: 0.4)),
+              ),
+              child: Text(
+                'Point your camera at a Healing Milestones Vehicle Safety QR sticker to alert the owner or activate it.',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

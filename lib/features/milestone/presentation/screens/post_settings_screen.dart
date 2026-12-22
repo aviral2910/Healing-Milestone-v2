@@ -180,13 +180,20 @@ String _toTitleCase(String text) {
       int calculatedReadingTime = (wordCount / 200).ceil();
       if (calculatedReadingTime < 1) calculatedReadingTime = 1;
 
+      final postState = ref.read(postCreationControllerProvider);
+      final existingPublishedAt =
+          (postState.isEditing && postState.originalStoryId != null)
+              ? ref
+                  .read(storyByIdProvider(postState.originalStoryId!))
+                  .value
+                  ?.publishedAt
+              : null;
+
       final story = StoryModel(
-        storyId:
-            ref.read(postCreationControllerProvider).originalStoryId ??
-            const Uuid().v4(),
-        heading: ref.read(postCreationControllerProvider).title,
+        storyId: postState.originalStoryId ?? const Uuid().v4(),
+        heading: postState.title,
         description: contentText,
-        publishedAt: DateTime.now() /* TODO existing publish date */,
+        publishedAt: existingPublishedAt ?? DateTime.now(),
         shortDescription: contentText.length > 50
             ? contentText.substring(0, 50)
             : contentText,
