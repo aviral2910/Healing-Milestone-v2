@@ -70,13 +70,38 @@ void main() async {
         final remoteConfig = FirebaseRemoteConfig.instance;
         await remoteConfig.setConfigSettings(RemoteConfigSettings(
           fetchTimeout: const Duration(seconds: 10),
-          minimumFetchInterval: const Duration(hours: 1),
+          minimumFetchInterval: kDebugMode
+              ? Duration.zero
+              : const Duration(minutes: 5),
         ));
         await remoteConfig.setDefaults({
           ...AppUpdateService.defaultRemoteConfigValues,
           ...AiAccessService.defaultRemoteConfigValues,
         });
         await remoteConfig.fetchAndActivate();
+        debugPrint(
+          '[RemoteConfig] status=${remoteConfig.lastFetchStatus} '
+          'ai_story_mode=${remoteConfig.getString(AiAccessService.keyStoryMode)} '
+          'ai_biomarker_mode=${remoteConfig.getString(AiAccessService.keyBiomarkerMode)}',
+        );
+        // Real-time listener: activates published Firebase Remote Config changes immediately
+        remoteConfig.onConfigUpdated.listen(
+          (_) async {
+            try {
+              await remoteConfig.activate();
+              debugPrint(
+                '[RemoteConfig] live update activated: '
+                'ai_story_mode=${remoteConfig.getString(AiAccessService.keyStoryMode)} '
+                'ai_biomarker_mode=${remoteConfig.getString(AiAccessService.keyBiomarkerMode)}',
+              );
+            } catch (e) {
+              debugPrint('[RemoteConfig] live activate failed: $e');
+            }
+          },
+          onError: (e) {
+            debugPrint('[RemoteConfig] live stream error: $e');
+          },
+        );
       } catch (e) {
         debugPrint('Failed to fetch remote config on startup: $e');
       }
