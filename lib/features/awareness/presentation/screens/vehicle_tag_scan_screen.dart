@@ -1608,15 +1608,31 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  if ((ice['contactName'] as String?)?.isNotEmpty == true)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        'Emergency Contact: ${ice['contactName']}',
-                        style: GoogleFonts.lora(fontSize: 13.5),
+                  if (ice['maskedCallAvailable'] == true) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: _launchMaskedCallInBrowser,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: theme.colorScheme.error,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
+                        icon: const Icon(Icons.phone_in_talk_rounded, size: 18),
+                        label: Text(
+                          'Call Emergency Contact (Masked)',
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ),
                     ),
-                  if ((ice['contactPhone'] as String?)?.isNotEmpty == true) ...[
+                  ] else if ((ice['contactPhone'] as String?)?.isNotEmpty ==
+                      true) ...[
                     const SizedBox(height: 12),
                     SizedBox(
                       width: double.infinity,
@@ -1638,6 +1654,15 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                             fontWeight: FontWeight.w800,
                           ),
                         ),
+                      ),
+                    ),
+                  ] else if (ice['hasContact'] == true) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Masked emergency call credits unavailable — use Quick Alert above.',
+                      style: GoogleFonts.lora(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ],
