@@ -6,6 +6,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:healing_milestones/core/router/app_routes.dart';
 import '../../../../core/presentation/widgets/healing_snackbar.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:flutter/services.dart';
@@ -370,127 +372,150 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        AppAvatar(
-                          imageUrl: widget.milestone.authorAvatar,
-                          radius: 17,
-                          role: widget.milestone.authorRole,
-                          isAnonymous:
-                              widget.milestone.visibility ==
-                              MilestoneVisibility.anonymous,
-                          showRing: true,
-                        ),
-                        const SizedBox(width: 12),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      displayAuthor,
-                                      style: theme.textTheme.titleSmall
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            color: theme.colorScheme.onSurface,
-                                          ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (widget.milestone.authorIsVerified) ...[
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.verified,
-                                      color: theme.colorScheme.primary,
-                                      size: 14,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              if (widget.milestone.authorTitle != null &&
-                                  widget.milestone.authorTitle!.isNotEmpty) ...[
-                                const SizedBox(height: 1),
-                                Text(
-                                  widget.milestone.authorTitle!,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: theme.colorScheme.primary,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (widget.milestone.visibility ==
+                                  MilestoneVisibility.anonymous) {
+                                return;
+                              }
+                              final authorId =
+                                  (widget.milestone.authorUid?.isNotEmpty == true)
+                                      ? widget.milestone.authorUid!
+                                      : widget.milestone.userId;
+                              if (authorId.isNotEmpty) {
+                                context.push(AppRoutes.publicProfile(authorId));
+                              }
+                            },
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                AppAvatar(
+                                  imageUrl: widget.milestone.authorAvatar,
+                                  radius: 17,
+                                  role: widget.milestone.authorRole,
+                                  isAnonymous:
+                                      widget.milestone.visibility ==
+                                      MilestoneVisibility.anonymous,
+                                  showRing: true,
                                 ),
-                                const SizedBox(height: 2),
-                              ] else ...[
-                                const SizedBox(height: 2),
-                              ],
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  Text(
-                                    _getTimeAgo(widget.milestone.createdAt),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                  if (widget.milestone.journeyTitle != null &&
-                                      !isClosure) ...[
-                                    const SizedBox(width: 8),
-                                    Flexible(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 6,
-                                          vertical: 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: theme.colorScheme.primary
-                                              .withValues(alpha: 0.1),
-                                          borderRadius: BorderRadius.circular(
-                                            6,
-                                          ),
-                                          border: Border.all(
-                                            color: theme.colorScheme.primary
-                                                .withValues(alpha: 0.2),
-                                            width: 0.5,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.folder_rounded,
-                                              size: 10,
-                                              color: theme
-                                                  .colorScheme
-                                                  .primary, // Solid gold color
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              displayAuthor,
+                                              style: theme.textTheme.titleSmall
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: theme.colorScheme.onSurface,
+                                                  ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
+                                          ),
+                                          if (widget.milestone.authorIsVerified) ...[
                                             const SizedBox(width: 4),
+                                            Icon(
+                                              Icons.verified,
+                                              color: theme.colorScheme.primary,
+                                              size: 14,
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      if (widget.milestone.authorTitle != null &&
+                                          widget.milestone.authorTitle!.isNotEmpty) ...[
+                                        const SizedBox(height: 1),
+                                        Text(
+                                          widget.milestone.authorTitle!,
+                                          style: theme.textTheme.labelSmall?.copyWith(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        const SizedBox(height: 2),
+                                      ] else ...[
+                                        const SizedBox(height: 2),
+                                      ],
+                                      Row(
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
+                                          Text(
+                                            _getTimeAgo(widget.milestone.createdAt),
+                                            style: theme.textTheme.labelSmall?.copyWith(
+                                              color: theme.colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          if (widget.milestone.journeyTitle != null &&
+                                              !isClosure) ...[
+                                            const SizedBox(width: 8),
                                             Flexible(
-                                              child: Text(
-                                                widget.milestone.journeyTitle!,
-                                                style: theme
-                                                    .textTheme
-                                                    .labelSmall
-                                                    ?.copyWith(
+                                              child: Container(
+                                                padding: const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: theme.colorScheme.primary
+                                                      .withValues(alpha: 0.1),
+                                                  borderRadius: BorderRadius.circular(
+                                                    6,
+                                                  ),
+                                                  border: Border.all(
+                                                    color: theme.colorScheme.primary
+                                                        .withValues(alpha: 0.2),
+                                                    width: 0.5,
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize: MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      Icons.folder_rounded,
+                                                      size: 10,
                                                       color: theme
                                                           .colorScheme
                                                           .primary, // Solid gold color
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      height: 1.1,
                                                     ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
+                                                    const SizedBox(width: 4),
+                                                    Flexible(
+                                                      child: Text(
+                                                        widget.milestone.journeyTitle!,
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .primary, // Solid gold color
+                                                              fontWeight:
+                                                                  FontWeight.w800,
+                                                              height: 1.1,
+                                                            ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow.ellipsis,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                               ),
                                             ),
                                           ],
-                                        ),
+                                        ],
                                       ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ],
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
 

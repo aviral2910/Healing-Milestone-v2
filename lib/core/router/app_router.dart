@@ -120,10 +120,24 @@ final routerProvider = Provider<GoRouter>((ref) {
     observers: [AppRouteObserver(ref)],
     refreshListenable: notifier,
     initialLocation: AppRoutes.splash,
+    errorBuilder: (context, state) {
+      final uri = state.uri;
+      if (uri.host == 'healingmilestones.in' || uri.path.startsWith('/awareness')) {
+        final targetUrl = uri.hasScheme
+            ? uri.toString()
+            : 'https://healingmilestones.in${uri.path}${uri.hasQuery ? '?${uri.query}' : ''}';
+        return LegalWebViewScreen(
+          title: 'Healing Milestones',
+          url: targetUrl,
+        );
+      }
+      return const HomeScreen();
+    },
     redirect: (context, state) {
       if (state.matchedLocation == AppRoutes.splash ||
           state.matchedLocation == AppRoutes.ascensionTransition ||
-          state.matchedLocation.startsWith('/tag')) {
+          state.matchedLocation.startsWith('/tag') ||
+          state.matchedLocation.startsWith('/awareness')) {
         return null;
       }
 
@@ -370,6 +384,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           title: 'Contact Us',
           url: 'https://healingmilestones.in/contact',
         ),
+      ),
+      GoRoute(
+        path: '/awareness',
+        builder: (context, state) => const LegalWebViewScreen(
+          title: 'Awareness',
+          url: 'https://healingmilestones.in/awareness',
+        ),
+      ),
+      GoRoute(
+        path: '/awareness/:slug',
+        builder: (context, state) {
+          final slug = state.pathParameters['slug'] ?? '';
+          return LegalWebViewScreen(
+            title: 'Awareness',
+            url: 'https://healingmilestones.in/awareness/$slug',
+          );
+        },
       ),
       GoRoute(
         path: AppRoutes.themeSelection,

@@ -56,6 +56,7 @@ class PublicJourneyDetailOverlay extends ConsumerStatefulWidget {
   }) {
     return showGeneralDialog(
       context: context,
+      useRootNavigator: false,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: Colors.transparent,
@@ -282,12 +283,15 @@ class _PublicJourneyDetailOverlayState
                                     if (widget.visibility !=
                                             MilestoneVisibility.anonymous &&
                                         widget.authorId != null) {
+                                      final authorId = widget.authorId!;
+                                      final router = GoRouter.of(context);
                                       Navigator.of(context).pop();
-                                      context.push(
-                                        AppRoutes.publicProfile(
-                                          widget.authorId!,
-                                        ),
-                                      );
+                                      WidgetsBinding.instance
+                                          .addPostFrameCallback((_) {
+                                        router.push(
+                                          AppRoutes.publicProfile(authorId),
+                                        );
+                                      });
                                     }
                                   },
                                   child: Row(

@@ -54,7 +54,17 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
     final theme = Theme.of(context);
     final userAsync = ref.watch(userByIdProvider(widget.userId));
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(AppRoutes.home);
+        }
+      },
+      child: Scaffold(
       body: userAsync.when(
         loading: () => Center(child: const AppLoader.small()),
         error: (err, stack) => const Center(
@@ -470,6 +480,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
             ),
           );
         },
+      ),
       ),
     );
   }
