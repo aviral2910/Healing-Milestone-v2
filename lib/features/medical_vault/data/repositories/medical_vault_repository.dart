@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:healing_milestones/core/network/api_client.dart';
 
@@ -297,6 +298,16 @@ class MedicalVaultRepository {
     return (response.data as List).map((e) => e.toString()).toList();
   }
 
+  Future<LabAiQuota?> fetchLabAiQuota() async {
+    try {
+      final response = await _apiClient.dio.get('/api/reports/ai-quota');
+      if (response.statusCode == 200 && response.data is Map) {
+        return LabAiQuota.fromJson(response.data as Map);
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<List<BiomarkerModel>> extractBiomarkers(List<String> fileUrls) async {
     try {
       final response = await _apiClient.dio.post(
@@ -308,6 +319,19 @@ class MedicalVaultRepository {
         return data.map((json) => BiomarkerModel.fromJson(json)).toList();
       }
       throw Exception('Failed to extract biomarkers: ${response.statusCode}');
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      final detail = e.response?.data is Map
+          ? (e.response?.data['detail']?.toString())
+          : null;
+      if (statusCode == 429 || statusCode == 503 || statusCode == 402) {
+        throw LabAiQuotaException(
+          detail ??
+              'Daily AI lab extraction limit reached. Resets at midnight IST.',
+          statusCode: statusCode,
+        );
+      }
+      throw Exception(detail ?? 'Extraction error: ${e.message}');
     } catch (e) {
       throw Exception('Extraction error: $e');
     }
@@ -405,6 +429,45 @@ class MedicalVaultRepository {
 MedicalVaultRepository medicalVaultRepository(Ref ref) {
   return MedicalVaultRepository(ref.watch(apiClientProvider));
 }
+
+class LabAiQuota {
+  final int usedToday;
+  final int dailyLimit;
+  final int remaining;
+  final String? resetsAt;
+
+  const LabAiQuota({
+    required this.usedToday,
+    required this.dailyLimit,
+    required this.remaining,
+    this.resetsAt,
+  });
+
+  factory LabAiQuota.fromJson(Map<dynamic, dynamic> json) {
+    final limit = (json['dailyLimit'] as num?)?.toInt() ?? 5;
+    final used = (json['usedToday'] as num?)?.toInt() ?? 0;
+    final rem = (json['remaining'] as num?)?.toInt() ?? (limit - used);
+    return LabAiQuota(
+      usedToday: used,
+      dailyLimit: limit,
+      remaining: rem < 0 ? 0 : rem,
+      resetsAt: json['resetsAt']?.toString(),
+    );
+  }
+}
+
+class LabAiQuotaException implements Exception {
+  final String message;
+  final int? statusCode;
+  const LabAiQuotaException(this.message, {this.statusCode});
+
+  @override
+  String toString() => message;
+}
+
+final labAiQuotaProvider = FutureProvider.autoDispose<LabAiQuota?>((ref) {
+  return ref.watch(medicalVaultRepositoryProvider).fetchLabAiQuota();
+});
 
 class BiomarkerTemplate {
   final String? id;

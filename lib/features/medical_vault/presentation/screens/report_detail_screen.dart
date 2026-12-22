@@ -33,6 +33,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
   String? _editingId;
 
   bool _isExtracting = false;
+  bool _isQuotaError = false;
   String? _extractionError;
 
   @override
@@ -71,6 +72,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
     _guard = true;
     setState(() {
       _isExtracting = true;
+      _isQuotaError = false;
       _extractionError = null;
     });
 
@@ -89,6 +91,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         });
         ref.invalidate(medicalRecordsProvider);
         ref.invalidate(biomarkerTrendsProvider);
+        ref.invalidate(labAiQuotaProvider);
 
         if (extracted.isEmpty) {
           setState(() {
@@ -96,10 +99,20 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           });
         }
       }
+    } on LabAiQuotaException catch (e) {
+      ref.invalidate(labAiQuotaProvider);
+      if (mounted) {
+        setState(() {
+          _isExtracting = false;
+          _isQuotaError = true;
+          _extractionError = e.message;
+        });
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
           _isExtracting = false;
+          _isQuotaError = false;
           _extractionError =
               "AI extraction failed. The server might be busy or the document is unreadable.";
         });
@@ -445,13 +458,19 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
-                        Icons.error_outline_rounded,
+                        _isQuotaError
+                            ? Icons.schedule_rounded
+                            : Icons.error_outline_rounded,
                         size: 64,
-                        color: Colors.red.withValues(alpha: 0.8),
+                        color: _isQuotaError
+                            ? theme.colorScheme.primary
+                            : Colors.red.withValues(alpha: 0.8),
                       ),
                       const SizedBox(height: 24),
                       Text(
-                        'Analysis Failed',
+                        _isQuotaError
+                            ? 'Daily AI Limit Reached'
+                            : 'Analysis Failed',
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -465,17 +484,35 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                         ),
                       ),
                       const SizedBox(height: 32),
-                      FilledButton.icon(
-                        onPressed: _runExtraction,
-                        icon: const Icon(Icons.refresh_rounded),
-                        label: const Text('Try Again'),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 24,
-                            vertical: 12,
+                      if (!_isQuotaError)
+                        FilledButton.icon(
+                          onPressed: _runExtraction,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Try Again'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
+                          ),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              _extractionError = null;
+                              _isQuotaError = false;
+                            });
+                          },
+                          icon: const Icon(Icons.edit_note_rounded),
+                          label: const Text('Add Biomarkers Manually'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 24,
+                              vertical: 12,
+                            ),
                           ),
                         ),
-                      ),
                       const SizedBox(height: 16),
                       TextButton(
                         onPressed: () => Navigator.of(context).pop(),

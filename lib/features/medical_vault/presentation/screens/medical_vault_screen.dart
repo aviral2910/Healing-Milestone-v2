@@ -9,6 +9,8 @@ import '../widgets/upload_report_overlay.dart';
 import 'trends_tab.dart';
 import '../providers/medical_vault_providers.dart';
 import '../../../../core/providers/feature_onboarding_provider.dart';
+import '../../../../core/services/ai_access_service.dart';
+import '../../data/repositories/medical_vault_repository.dart';
 import '../../../../shared/widgets/feature_onboarding_screen.dart';
 import '../../../period_cycle/presentation/providers/period_cycle_provider.dart';
 import '../../../period_cycle/presentation/screens/period_cycle_screen.dart';
@@ -290,6 +292,66 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
+
+                // Daily Lab AI Extraction Quota Pill (shown only when AI is enabled)
+                if (AiAccessService.biomarkerMode != AiFeatureMode.disabled)
+                  Consumer(
+                    builder: (context, ref, _) {
+                      final quotaAsync = ref.watch(labAiQuotaProvider);
+                      final q = quotaAsync.value;
+                      if (q == null) return const SizedBox.shrink();
+                      final isZero = q.remaining <= 0;
+                      final isLow = q.remaining == 1 && q.dailyLimit > 1;
+                      final pillColor = isZero
+                          ? theme.colorScheme.error
+                          : isLow
+                              ? const Color(0xFFF59E0B)
+                              : theme.colorScheme.primary;
+                      final label = q.dailyLimit <= 0
+                          ? 'AI lab extraction is temporarily paused'
+                          : isZero
+                              ? '0 of ${q.dailyLimit} AI lab extractions left today · Resets midnight IST'
+                              : '${q.remaining} of ${q.dailyLimit} AI lab extractions left today';
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: pillColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: pillColor.withValues(alpha: 0.3),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                isZero
+                                    ? Icons.schedule_rounded
+                                    : Icons.auto_awesome_rounded,
+                                size: 15,
+                                color: pillColor,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  label,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: pillColor,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
 
                 ...sortedDates.map((date) {
                   final dateRecords = grouped[date]!;
