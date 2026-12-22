@@ -763,185 +763,420 @@ String errorMessage = e.toString();
     );
   }
 
-  void _showReportBugSheet(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+  Future<void> _showReportBugSheet(BuildContext context, WidgetRef ref) async {
     final authUser = FirebaseAuth.instance.currentUser;
     if (authUser == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please sign in first to submit a bug report.')),
+        const SnackBar(
+          content: Text('Please sign in first to submit a bug report.'),
+        ),
       );
       return;
     }
 
-    const categories = [
-      'Stories / Audio',
-      'Milestones',
-      'Biomarkers',
-      'UI / Display',
-      'Crash / Freeze',
-      'Other',
-    ];
-
-    final titleController = TextEditingController();
-    final descriptionController = TextEditingController();
-    String selectedCategory = categories.first;
-    bool isSubmitting = false;
-    String errorMessage = '';
-
-    showModalBottomSheet(
+    final submitted = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ReportBugSheet(authUser: authUser),
+    );
+
+    if (submitted == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bug report submitted. Thank you!')),
+      );
+    }
+  }
+}
+
+class _ReportBugSheet extends ConsumerStatefulWidget {
+  final User authUser;
+
+  const _ReportBugSheet({required this.authUser});
+
+  @override
+  ConsumerState<_ReportBugSheet> createState() => _ReportBugSheetState();
+}
+
+class _ReportBugSheetState extends ConsumerState<_ReportBugSheet> {
+  static const _categories = [
+    ('Stories / Audio', Icons.auto_stories_outlined),
+    ('Vehicle QR', Icons.qr_code_2_rounded),
+    ('Milestones', Icons.flag_outlined),
+    ('Biomarkers', Icons.monitor_heart_outlined),
+    ('UI / Display', Icons.palette_outlined),
+    ('Crash / Freeze', Icons.warning_amber_rounded),
+    ('Other', Icons.more_horiz_rounded),
+  ];
+
+  late final TextEditingController _titleController;
+  late final TextEditingController _descriptionController;
+  String _selectedCategory = _categories.first.$1;
+  bool _isSubmitting = false;
+  String _errorMessage = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _titleController = TextEditingController();
+    _descriptionController = TextEditingController();
+  }
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  void _closeSheet([bool submitted = false]) {
+    FocusScope.of(context).unfocus();
+    Navigator.of(context).pop(submitted);
+  }
+
+  Future<void> _submit() async {
+    final description = _descriptionController.text.trim();
+    if (description.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please describe the bug before submitting.';
+      });
+      return;
+    }
+
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isSubmitting = true;
+      _errorMessage = '';
+    });
+
+    try {
+      final currentUser = ref.read(currentUserProvider);
+      final platformName = Theme.of(context).platform.name;
+      await FirebaseFirestore.instance.collection('reports').add({
+        'type': 'bug',
+        'category': _selectedCategory,
+        'title': _titleController.text.trim(),
+        'description': description,
+        'senderId': widget.authUser.uid,
+        'senderEmail': widget.authUser.email,
+        'username': currentUser?.username,
+        'platform': platformName,
+        'status': 'open',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      _closeSheet(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _errorMessage = 'Could not submit bug report. Please try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final onPrimary = theme.colorScheme.onPrimary;
+    final surface = theme.colorScheme.surface;
+    final onSurface = theme.colorScheme.onSurface;
+    final onSurfaceVariant = theme.colorScheme.onSurfaceVariant;
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    final inputBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: onSurface.withValues(alpha: 0.12)),
+    );
+    final focusedBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: primary, width: 1.5),
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        border: Border(
+          top: BorderSide(color: primary.withValues(alpha: 0.22), width: 1),
+        ),
       ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (sheetContext, setState) {
-            return Padding(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 24,
-              ),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 12,
+            bottom: bottomInset + 20,
+          ),
+          child: SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Drag Handle
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: onSurface.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+
+                // Header
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.bug_report_outlined, color: theme.colorScheme.primary),
-                        const SizedBox(width: 10),
-                        Text(
-                          'Report a Bug',
-                          style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: isSubmitting ? null : () => Navigator.pop(sheetContext),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Let us know what went wrong so we can fix it.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Icon(
+                        Icons.bug_report_rounded,
+                        color: primary,
+                        size: 22,
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: categories.map((category) {
-                        final isSelected = selectedCategory == category;
-                        return ChoiceChip(
-                          label: Text(category),
-                          selected: isSelected,
-                          onSelected: isSubmitting
-                              ? null
-                              : (_) => setState(() => selectedCategory = category),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 16),
-                    TextField(
-                      controller: titleController,
-                      enabled: !isSubmitting,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Short summary (optional)',
-                        hintText: 'e.g. Audio paused when switching tabs',
-                        border: OutlineInputBorder(),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Report a Bug',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Tell us what went wrong so we can fix it fast.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: onSurfaceVariant,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: descriptionController,
-                      enabled: !isSubmitting,
-                      maxLines: 4,
-                      textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'What happened?',
-                        hintText: 'Describe the issue and steps to reproduce...',
-                        border: OutlineInputBorder(),
+                    IconButton(
+                      onPressed: _isSubmitting ? null : () => _closeSheet(false),
+                      style: IconButton.styleFrom(
+                        backgroundColor: onSurface.withValues(alpha: 0.06),
+                        foregroundColor: onSurfaceVariant,
                       ),
-                    ),
-                    if (errorMessage.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        errorMessage,
-                        style: TextStyle(color: theme.colorScheme.error, fontSize: 13),
-                      ),
-                    ],
-                    const SizedBox(height: 18),
-                    FilledButton(
-                      onPressed: isSubmitting
-                          ? null
-                          : () async {
-                              final description = descriptionController.text.trim();
-                              if (description.isEmpty) {
-                                setState(() => errorMessage = 'Please describe the bug before submitting.');
-                                return;
-                              }
-                              setState(() {
-                                isSubmitting = true;
-                                errorMessage = '';
-                              });
-                              try {
-                                final currentUser = ref.read(currentUserProvider);
-                                await FirebaseFirestore.instance.collection('reports').add({
-                                  'type': 'bug',
-                                  'category': selectedCategory,
-                                  'title': titleController.text.trim(),
-                                  'description': description,
-                                  'senderId': authUser.uid,
-                                  'senderEmail': authUser.email,
-                                  'username': currentUser?.username,
-                                  'platform': theme.platform.name,
-                                  'status': 'open',
-                                  'createdAt': FieldValue.serverTimestamp(),
-                                });
-                                if (sheetContext.mounted) {
-                                  Navigator.pop(sheetContext);
-                                }
-                                if (context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text('Bug report submitted. Thank you!')),
-                                  );
-                                }
-                              } catch (e) {
-                                setState(() {
-                                  isSubmitting = false;
-                                  errorMessage = 'Could not submit bug report. Please try again.';
-                                });
-                              }
-                            },
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                      ),
-                      child: isSubmitting
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Submit Bug Report', style: TextStyle(fontWeight: FontWeight.w600)),
+                      icon: const Icon(Icons.close_rounded, size: 20),
                     ),
                   ],
                 ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(() {
-      titleController.dispose();
-      descriptionController.dispose();
-    });
+
+                const SizedBox(height: 18),
+
+                // Category label + chips
+                Text(
+                  'AREA',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                    color: onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _categories.map((item) {
+                    final label = item.$1;
+                    final icon = item.$2;
+                    final isSelected = _selectedCategory == label;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: _isSubmitting
+                          ? null
+                          : () => setState(() => _selectedCategory = label),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isSelected
+                              ? primary
+                              : onSurface.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: isSelected
+                                ? primary
+                                : onSurface.withValues(alpha: 0.12),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              icon,
+                              size: 15,
+                              color: isSelected ? onPrimary : onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              label,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: isSelected ? onPrimary : onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+
+                const SizedBox(height: 18),
+
+                // Short summary input
+                TextField(
+                  controller: _titleController,
+                  enabled: !_isSubmitting,
+                  textInputAction: TextInputAction.next,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: 'Short summary (optional)',
+                    hintText: 'e.g. Audio paused when switching tabs',
+                    filled: true,
+                    fillColor: onSurface.withValues(alpha: 0.04),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    border: inputBorder,
+                    enabledBorder: inputBorder,
+                    focusedBorder: focusedBorder,
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                // Description input
+                TextField(
+                  controller: _descriptionController,
+                  enabled: !_isSubmitting,
+                  minLines: 3,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) {
+                    if (_errorMessage.isNotEmpty) {
+                      setState(() => _errorMessage = '');
+                    }
+                  },
+                  decoration: InputDecoration(
+                    labelText: 'What happened?',
+                    hintText: 'Describe the issue and steps to reproduce...',
+                    alignLabelWithHint: true,
+                    filled: true,
+                    fillColor: onSurface.withValues(alpha: 0.04),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    border: inputBorder,
+                    enabledBorder: inputBorder,
+                    focusedBorder: focusedBorder,
+                  ),
+                ),
+
+                if (_errorMessage.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.error.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: theme.colorScheme.error.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          size: 18,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage,
+                            style: TextStyle(
+                              color: theme.colorScheme.error,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 18),
+
+                // Submit CTA
+                SizedBox(
+                  height: 52,
+                  child: FilledButton.icon(
+                    onPressed: _isSubmitting ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: primary,
+                      foregroundColor: onPrimary,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(28),
+                      ),
+                    ),
+                    icon: _isSubmitting
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: onPrimary,
+                            ),
+                          )
+                        : const Icon(Icons.send_rounded, size: 18),
+                    label: Text(
+                      _isSubmitting ? 'Submitting...' : 'Submit Bug Report',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
