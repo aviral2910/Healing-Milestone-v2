@@ -63,15 +63,10 @@ You must return your response as a valid JSON object matching exactly this struc
 }
 ''';
 
-    await remoteConfig.setDefaults({
-      'ai_story_system_prompt': defaultPrompt,
-    });
-    
-    // Remote config is ideally fetched on app startup. We just read it here.
-    // If it hasn't been fetched, it'll use the default we just set above.
-    
-
-    final systemPrompt = remoteConfig.getString('ai_story_system_prompt');
+    final remotePrompt =
+        remoteConfig.getString('ai_story_system_prompt').trim();
+    final systemPrompt =
+        remotePrompt.isNotEmpty ? remotePrompt : defaultPrompt;
 
     final prompt = '''
 $systemPrompt
