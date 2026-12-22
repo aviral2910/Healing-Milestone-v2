@@ -18,6 +18,8 @@ class _CreateVehicleTagScreenState
   bool _submitting = false;
   bool _privacyMode = false;
   bool _hasPrivacyShield = false;
+  bool _showIce = true;
+  Map<String, String>? _savedIce;
   String? _error;
 
   static const _familyPresets = [
@@ -32,6 +34,9 @@ class _CreateVehicleTagScreenState
   final _labelCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _claimCtrl = TextEditingController();
+  final _iceBloodCtrl = TextEditingController();
+  final _iceNameCtrl = TextEditingController();
+  final _icePhoneCtrl = TextEditingController();
 
   static final _vehicleNumberRe = RegExp(
     r'^([A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})$',
@@ -39,6 +44,15 @@ class _CreateVehicleTagScreenState
 
   String _normalizeVehicleNumber(String raw) =>
       raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  bool _arePhonesSame(String a, String b) {
+    final da = a.replaceAll(RegExp(r'\D'), '');
+    final db = b.replaceAll(RegExp(r'\D'), '');
+    if (da.isEmpty || db.isEmpty) return false;
+    final ta = da.length >= 10 ? da.substring(da.length - 10) : da;
+    final tb = db.length >= 10 ? db.substring(db.length - 10) : db;
+    return ta == tb;
+  }
 
   @override
   void initState() {
@@ -48,13 +62,34 @@ class _CreateVehicleTagScreenState
 
   Future<void> _loadPrivacyStatus() async {
     try {
-      final res =
-          await ref.read(apiClientProvider).dio.get('/api/tags-qr/privacy-plan');
-      final isActive = (res.data?['isActive'] as bool?) ?? false;
+      final dio = ref.read(apiClientProvider).dio;
+      final results = await Future.wait([
+        dio.get('/api/tags-qr/privacy-plan'),
+        dio.get('/api/tags-qr/mine'),
+      ]);
+      final isActive = (results[0].data?['isActive'] as bool?) ?? false;
+      Map<String, String>? foundIce;
+      final rawTags = results[1].data?['tags'];
+      if (rawTags is List) {
+        for (final item in rawTags) {
+          if (item is Map) {
+            final phone = (item['iceContactPhone'] ?? '').toString().trim();
+            if (phone.isNotEmpty) {
+              foundIce = {
+                'bloodGroup': (item['iceBloodGroup'] ?? '').toString().trim(),
+                'contactName': (item['iceContactName'] ?? '').toString().trim(),
+                'contactPhone': phone,
+              };
+              break;
+            }
+          }
+        }
+      }
       if (!mounted) return;
       setState(() {
         _hasPrivacyShield = isActive;
         _privacyMode = isActive;
+        _savedIce = foundIce;
       });
     } catch (_) {}
   }
@@ -65,6 +100,9 @@ class _CreateVehicleTagScreenState
     _labelCtrl.dispose();
     _phoneCtrl.dispose();
     _claimCtrl.dispose();
+    _iceBloodCtrl.dispose();
+    _iceNameCtrl.dispose();
+    _icePhoneCtrl.dispose();
     super.dispose();
   }
 
@@ -83,6 +121,13 @@ class _CreateVehicleTagScreenState
       });
       return;
     }
+    if (_showIce && _arePhonesSame(_phoneCtrl.text, _icePhoneCtrl.text)) {
+      setState(() {
+        _error =
+            'Emergency (ICE) contact number cannot be the same as your vehicle contact number. Please use a family member or friend\'s number.';
+      });
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -95,6 +140,13 @@ class _CreateVehicleTagScreenState
           'vehicleLabel': _labelCtrl.text.trim(),
         'whatsappNumber': _phoneCtrl.text.trim(),
         'showPhone': !(_hasPrivacyShield && _privacyMode),
+        'showIce': _showIce,
+        if (_iceBloodCtrl.text.trim().isNotEmpty)
+          'iceBloodGroup': _iceBloodCtrl.text.trim(),
+        if (_iceNameCtrl.text.trim().isNotEmpty)
+          'iceContactName': _iceNameCtrl.text.trim(),
+        if (_icePhoneCtrl.text.trim().isNotEmpty)
+          'iceContactPhone': _icePhoneCtrl.text.trim(),
       };
       if (code.isNotEmpty) {
         await ref
@@ -444,6 +496,152 @@ class _CreateVehicleTagScreenState
                         ? (v) => setState(() => _privacyMode = v)
                         : null,
                   ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Visible Emergency (ICE) Contact Card
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.error.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(
+                    color: theme.colorScheme.error.withValues(alpha: 0.30),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.medical_services_outlined,
+                          size: 18,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Emergency (ICE) Contact',
+                            style: GoogleFonts.outfit(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: _showIce,
+                          activeTrackColor: theme.colorScheme.error,
+                          onChanged: (v) => setState(() => _showIce = v),
+                        ),
+                      ],
+                    ),
+                    Text(
+                      'Add a family member or friend\'s number — do not enter your own vehicle contact number.',
+                      style: GoogleFonts.lora(
+                        fontSize: 12,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (_savedIce != null) ...[
+                      const SizedBox(height: 10),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          setState(() {
+                            _showIce = true;
+                            _iceBloodCtrl.text = _savedIce!['bloodGroup'] ?? '';
+                            _iceNameCtrl.text = _savedIce!['contactName'] ?? '';
+                            _icePhoneCtrl.text =
+                                _savedIce!['contactPhone'] ?? '';
+                            _error = null;
+                          });
+                        },
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          decoration: BoxDecoration(
+                            color: primary.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: primary.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'Use saved ICE: ${(_savedIce!['contactName'] ?? '').isNotEmpty ? _savedIce!['contactName'] : 'Emergency'} • ${_savedIce!['contactPhone']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Apply',
+                                style: GoogleFonts.outfit(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: primary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (_showIce) ...[
+                      const SizedBox(height: 12),
+                      _styledField(
+                        theme: theme,
+                        controller: _iceNameCtrl,
+                        label: 'EMERGENCY CONTACT NAME',
+                        hint: 'e.g. Dad / Spouse',
+                      ),
+                      const SizedBox(height: 10),
+                      _styledField(
+                        theme: theme,
+                        controller: _icePhoneCtrl,
+                        label: 'EMERGENCY PHONE (DIFFERENT FROM YOURS)',
+                        hint: '10-digit family member mobile',
+                        keyboardType: TextInputType.phone,
+                        onChanged: (_) => setState(() {
+                          if (_error != null) _error = null;
+                        }),
+                      ),
+                      const SizedBox(height: 10),
+                      _styledField(
+                        theme: theme,
+                        controller: _iceBloodCtrl,
+                        label: 'BLOOD GROUP (OPTIONAL)',
+                        hint: 'e.g. O+, B+, AB-',
+                        caps: TextCapitalization.characters,
+                      ),
+                      if (_arePhonesSame(
+                        _phoneCtrl.text,
+                        _icePhoneCtrl.text,
+                      )) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Emergency (ICE) number cannot be the same as your vehicle contact number.',
+                          style: TextStyle(
+                            color: theme.colorScheme.error,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ],
                 ),
               ),
               const SizedBox(height: 24),

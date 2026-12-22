@@ -399,7 +399,35 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
     );
   }
 
-  Future<void> _openEditSheet(Map<String, dynamic> tag) async {
+  bool _arePhonesSame(String a, String b) {
+    final da = a.replaceAll(RegExp(r'\D'), '');
+    final db = b.replaceAll(RegExp(r'\D'), '');
+    if (da.isEmpty || db.isEmpty) return false;
+    final ta = da.length >= 10 ? da.substring(da.length - 10) : da;
+    final tb = db.length >= 10 ? db.substring(db.length - 10) : db;
+    return ta == tb;
+  }
+
+  Map<String, String>? _findSavedIceOtherThan(String excludeCode) {
+    for (final item in _tags) {
+      final c = (item['tagCode'] ?? '').toString();
+      if (c == excludeCode) continue;
+      final phone = (item['iceContactPhone'] ?? '').toString().trim();
+      if (phone.isNotEmpty) {
+        return {
+          'bloodGroup': (item['iceBloodGroup'] ?? '').toString().trim(),
+          'contactName': (item['iceContactName'] ?? '').toString().trim(),
+          'contactPhone': phone,
+        };
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openEditSheet(
+    Map<String, dynamic> tag, {
+    bool focusIce = false,
+  }) async {
     final code = (tag['tagCode'] ?? '') as String;
     final vehicleNumCtrl = TextEditingController(
       text: (tag['vehicleNumber'] ?? '') as String,
@@ -408,7 +436,15 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
         TextEditingController(text: (tag['vehicleLabel'] ?? '') as String);
     final phoneCtrl =
         TextEditingController(text: (tag['whatsappNumber'] ?? '') as String);
+    final iceBloodCtrl =
+        TextEditingController(text: (tag['iceBloodGroup'] ?? '') as String);
+    final iceNameCtrl =
+        TextEditingController(text: (tag['iceContactName'] ?? '') as String);
+    final icePhoneCtrl =
+        TextEditingController(text: (tag['iceContactPhone'] ?? '') as String);
     bool privacyMode = !((tag['showPhone'] as bool?) ?? false);
+    bool showIce = focusIce ? true : ((tag['showIce'] as bool?) ?? false);
+    final savedIce = _findSavedIceOtherThan(code);
     bool saving = false;
     String? sheetError;
 
@@ -545,6 +581,157 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    // Emergency (ICE) Contact Section
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: sheetTheme.colorScheme.error
+                            .withValues(alpha: 0.06),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: sheetTheme.colorScheme.error
+                              .withValues(alpha: 0.30),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.medical_services_outlined,
+                                size: 17,
+                                color: sheetTheme.colorScheme.error,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Emergency (ICE) Contact',
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: sheetTheme.colorScheme.error,
+                                  ),
+                                ),
+                              ),
+                              Switch.adaptive(
+                                value: showIce,
+                                activeTrackColor: sheetTheme.colorScheme.error,
+                                onChanged: (v) =>
+                                    setSheetState(() => showIce = v),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            'Use a family member or friend\'s number — do not enter your own vehicle contact number.',
+                            style: GoogleFonts.lora(
+                              fontSize: 11.5,
+                              color: sheetTheme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          if (savedIce != null) ...[
+                            const SizedBox(height: 8),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () {
+                                setSheetState(() {
+                                  showIce = true;
+                                  iceBloodCtrl.text =
+                                      savedIce['bloodGroup'] ?? '';
+                                  iceNameCtrl.text =
+                                      savedIce['contactName'] ?? '';
+                                  icePhoneCtrl.text =
+                                      savedIce['contactPhone'] ?? '';
+                                  sheetError = null;
+                                });
+                              },
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: accent.withValues(alpha: 0.35),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        'Use saved ICE: ${(savedIce['contactName'] ?? '').isNotEmpty ? savedIce['contactName'] : 'Emergency'} • ${savedIce['contactPhone']}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: accent,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Apply',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                          if (showIce) ...[
+                            const SizedBox(height: 10),
+                            _sheetField(
+                              theme: sheetTheme,
+                              controller: iceNameCtrl,
+                              label: 'EMERGENCY CONTACT NAME',
+                              hint: 'e.g. Dad / Spouse',
+                            ),
+                            const SizedBox(height: 10),
+                            _sheetField(
+                              theme: sheetTheme,
+                              controller: icePhoneCtrl,
+                              label: 'EMERGENCY PHONE (DIFFERENT FROM YOURS)',
+                              hint: '10-digit family member mobile',
+                              keyboardType: TextInputType.phone,
+                              onChanged: (_) => setSheetState(() {
+                                if (sheetError != null) sheetError = null;
+                              }),
+                            ),
+                            const SizedBox(height: 10),
+                            _sheetField(
+                              theme: sheetTheme,
+                              controller: iceBloodCtrl,
+                              label: 'BLOOD GROUP (OPTIONAL)',
+                              hint: 'e.g. O+, B+, AB-',
+                              caps: TextCapitalization.characters,
+                            ),
+                            if (_arePhonesSame(
+                              phoneCtrl.text,
+                              icePhoneCtrl.text,
+                            )) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                'Emergency (ICE) number cannot be the same as your vehicle contact number.',
+                                style: TextStyle(
+                                  color: sheetTheme.colorScheme.error,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
@@ -582,6 +769,17 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                   });
                                   return;
                                 }
+                                if (showIce &&
+                                    _arePhonesSame(
+                                      phoneCtrl.text,
+                                      icePhoneCtrl.text,
+                                    )) {
+                                  setSheetState(() {
+                                    sheetError =
+                                        'Emergency (ICE) contact number cannot be the same as your vehicle contact number.';
+                                  });
+                                  return;
+                                }
                                 setSheetState(() => saving = true);
                                 try {
                                   await ref.read(apiClientProvider).dio.patch(
@@ -591,6 +789,11 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                       'vehicleLabel': labelCtrl.text.trim(),
                                       'whatsappNumber': phoneCtrl.text.trim(),
                                       'showPhone': !privacyMode,
+                                      'showIce': showIce,
+                                      'iceBloodGroup': iceBloodCtrl.text.trim(),
+                                      'iceContactName': iceNameCtrl.text.trim(),
+                                      'iceContactPhone':
+                                          icePhoneCtrl.text.trim(),
                                       if (isReassign) 'isActive': true,
                                     },
                                   );
@@ -1120,36 +1323,85 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                       ],
                                     ),
                                   ),
-                                  OutlinedButton.icon(
-                                    onPressed: () => _openEditSheet(tag),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor:
-                                          theme.colorScheme.onSurface,
-                                      side: BorderSide(
-                                        color: theme.dividerColor,
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (tag['showIce'] != true ||
+                                          ((tag['iceContactPhone'] as String?)
+                                                  ?.trim()
+                                                  .isEmpty ??
+                                              true)) ...[
+                                        OutlinedButton.icon(
+                                          onPressed: () => _openEditSheet(
+                                            tag,
+                                            focusIce: true,
+                                          ),
+                                          style: OutlinedButton.styleFrom(
+                                            foregroundColor:
+                                                theme.colorScheme.error,
+                                            side: BorderSide(
+                                              color: theme.colorScheme.error
+                                                  .withValues(alpha: 0.45),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 7,
+                                            ),
+                                            minimumSize: Size.zero,
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                          ),
+                                          icon: const Icon(
+                                            Icons.medical_services_outlined,
+                                            size: 13,
+                                          ),
+                                          label: Text(
+                                            '+ ICE',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      OutlinedButton.icon(
+                                        onPressed: () => _openEditSheet(tag),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor:
+                                              theme.colorScheme.onSurface,
+                                          side: BorderSide(
+                                            color: theme.dividerColor,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 7,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 14,
+                                        ),
+                                        label: Text(
+                                          'Edit',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 7,
-                                      ),
-                                      minimumSize: Size.zero,
-                                      tapTargetSize:
-                                          MaterialTapTargetSize.shrinkWrap,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 14,
-                                    ),
-                                    label: Text(
-                                      'Edit',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
+                                    ],
                                   ),
                                 ],
                               ),
