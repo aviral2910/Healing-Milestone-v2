@@ -450,6 +450,20 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
               _buildConnectedCalendar(theme, focusedMonth, summary),
               const SizedBox(height: 20),
               _buildCycleTimelineSection(theme, summary),
+              const SizedBox(height: 18),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Text(
+                  'For personal tracking & wellness awareness only — predictions are estimates and not intended for contraception, birth control, or medical diagnosis.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(
+                    fontSize: 11,
+                    height: 1.45,
+                    color: theme.colorScheme.onSurfaceVariant
+                        .withValues(alpha: 0.7),
+                  ),
+                ),
+              ),
             ],
           ),
         ),

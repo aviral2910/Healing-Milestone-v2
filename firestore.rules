@@ -38,6 +38,44 @@ rules_version = '2';
 //   - hashtagsList: list<string> (<= 50 items)
 //   - imageAssets: list<string> (<= 20 items)
 //
+// Subcollection: stories/{storyId}/comments/{commentId}
+// Fields:
+//   - commentId: string (optional, <= 128 chars)
+//   - storyId: string (required, immutable, matches parent storyId)
+//   - userId: string (required, immutable, matches creator UID)
+//   - commentText: string (required, 1..2000 chars)
+//   - createdAt: timestamp (immutable on update)
+//
+// Collection: reports
+// Document ID: {reportId}
+//   - Bug reports (from Flutter settings_screen):
+//     type ('bug'), category, title (optional), description, senderId (== auth.uid),
+//     senderEmail (optional), username (optional), platform (optional), status ('open'), createdAt
+//   - Legacy story reports (from FirebaseStoryRepository):
+//     storyId, reporterId (== auth.uid), reason, status ('pending'), createdAt
+//   - Admin-only reads; authenticated validated creates.
+//
+// Collection: chat_rooms & subcollection messages
+//   - Participant-scoped (or admin) peer/support messaging.
+//   - participants list is immutable for non-admin updates; message senderId matches auth.uid.
+//
+// Collection: qr_sessions
+// Document ID: {sessionId} (high-entropy URL-safe string, 12..64 chars)
+// Fields:
+//   - status: string ('waiting' on create; transitions once to 'linked' on authenticated update)
+//   - created_at: string (required, immutable, ISO-8601 timestamp, 19..40 chars)
+//   - expires_at: string (required, immutable, ISO-8601 timestamp, 19..40 chars)
+//   - target_id: string (set on 'linked' update, 1..128 URL-safe chars)
+//   - view_id: string (legacy alias for target_id, 1..128 URL-safe chars)
+//   - target_type: string (optional, one of 'snapshot', 'journey', 'story', 'user')
+// Access:
+//   - list: strictly denied
+//   - get / create ('waiting') / delete: allowed by known high-entropy sessionId for unauthenticated /web page
+//   - update ('waiting' -> 'linked'): authenticated mobile scanner only
+//
+// Collections: hashtags, usernames, story_submissions
+//   - Admin-only writes (story_submissions migrated to backend API; wedding_quest_* removed and denied by default).
+//
 // Collections: awareness_meta, awareness_content
 //   - Publicly readable; admin-only writes.
 //
@@ -154,6 +192,82 @@ service cloud.firestore {
              math.abs(newCount - oldCount) <= 1;
     }
 
+    // Domain validator for story comment writes (used in both create and update)
+    function isValidCommentData(storyId, data) {
+      return data.keys().hasOnly(['commentId', 'storyId', 'commentText', 'userId', 'createdAt']) &&
+             ('userId' in data && data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128) &&
+             ('storyId' in data && data.storyId is string && data.storyId == storyId) &&
+             ('commentText' in data && data.commentText is string && data.commentText.size() > 0 && data.commentText.size() <= 2000) &&
+             (!('commentId' in data) || (data.commentId is string && data.commentId.size() <= 128)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp);
+    }
+
+    // Domain validator for reports (bug reports from Settings + legacy story reports)
+    function isValidReportData(data) {
+      let isBugReport = data.keys().hasOnly(['type', 'category', 'title', 'description', 'senderId', 'senderEmail', 'username', 'platform', 'status', 'createdAt']) &&
+                        data.keys().hasAll(['type', 'category', 'description', 'senderId', 'status', 'createdAt']) &&
+                        data.type == 'bug' &&
+                        data.category is string && data.category.size() > 0 && data.category.size() <= 100 &&
+                        (!('title' in data) || data.title == null || (data.title is string && data.title.size() <= 300)) &&
+                        data.description is string && data.description.size() > 0 && data.description.size() <= 10000 &&
+                        data.senderId is string && data.senderId == request.auth.uid &&
+                        (!('senderEmail' in data) || data.senderEmail == null || (data.senderEmail is string && data.senderEmail.size() <= 254)) &&
+                        (!('username' in data) || data.username == null || (data.username is string && data.username.size() <= 100)) &&
+                        (!('platform' in data) || data.platform == null || (data.platform is string && data.platform.size() <= 50)) &&
+                        data.status == 'open' &&
+                        data.createdAt is timestamp;
+      let isStoryReport = data.keys().hasOnly(['storyId', 'reporterId', 'reason', 'status', 'createdAt']) &&
+                          data.keys().hasAll(['storyId', 'reporterId', 'reason', 'status', 'createdAt']) &&
+                          data.storyId is string && data.storyId.size() > 0 && data.storyId.size() <= 128 &&
+                          data.reporterId is string && data.reporterId == request.auth.uid &&
+                          data.reason is string && data.reason.size() > 0 && data.reason.size() <= 2000 &&
+                          data.status == 'pending' &&
+                          data.createdAt is timestamp;
+      return isBugReport || isStoryReport;
+    }
+
+    // Validates a high-entropy QR Web Sync session ID (12..64 URL-safe chars)
+    function isValidQrSessionId(sessionId) {
+      return sessionId is string &&
+             sessionId.size() >= 12 &&
+             sessionId.size() <= 64 &&
+             sessionId.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    // Validates ISO-8601 timestamp string format used by /web QR Sync sessions
+    function isValidIsoTimestamp(val) {
+      return val is string &&
+             val.size() >= 19 &&
+             val.size() <= 40 &&
+             val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$');
+    }
+
+    // Domain validator for qr_sessions document writes (used in both create and update)
+    function isValidQrSessionData(data) {
+      let hasBaseFields = data.keys().hasAll(['status', 'created_at', 'expires_at']) &&
+                          isValidIsoTimestamp(data.created_at) &&
+                          isValidIsoTimestamp(data.expires_at);
+      let isWaiting = ('status' in data && data.status == 'waiting') &&
+                      data.keys().hasOnly(['status', 'created_at', 'expires_at']);
+      let hasValidTargetId = 'target_id' in data &&
+                             data.target_id is string &&
+                             data.target_id.size() >= 1 &&
+                             data.target_id.size() <= 128 &&
+                             data.target_id.matches('^[A-Za-z0-9_-]+$');
+      let hasValidViewId = 'view_id' in data &&
+                           data.view_id is string &&
+                           data.view_id.size() >= 1 &&
+                           data.view_id.size() <= 128 &&
+                           data.view_id.matches('^[A-Za-z0-9_-]+$');
+      let isLinked = ('status' in data && data.status == 'linked') &&
+                     data.keys().hasOnly(['status', 'created_at', 'expires_at', 'target_id', 'view_id', 'target_type']) &&
+                     (hasValidTargetId || hasValidViewId) &&
+                     (!('target_id' in data) || hasValidTargetId) &&
+                     (!('view_id' in data) || hasValidViewId) &&
+                     (!('target_type' in data) || (data.target_type is string && data.target_type in ['snapshot', 'journey', 'story', 'user']));
+      return hasBaseFields && (isWaiting || isLinked);
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
@@ -181,7 +295,7 @@ service cloud.firestore {
 
     match /usernames/{username} {
       allow read: if true;
-      allow write: if isAuthenticated() || isAdmin();
+      allow write: if isAdmin();
     }
 
     match /stories/{storyId} {
@@ -209,7 +323,25 @@ service cloud.firestore {
 
       match /comments/{commentId} {
         allow read: if true;
-        allow write: if isAuthenticated() || isAdmin();
+        allow create: if isAdmin() || (
+          isAuthenticated() &&
+          request.resource.data.userId == request.auth.uid &&
+          isValidCommentData(storyId, request.resource.data)
+        );
+        allow update: if isAdmin() || (
+          isAuthenticated() &&
+          resource.data.userId == request.auth.uid &&
+          request.resource.data.userId == resource.data.userId &&
+          request.resource.data.storyId == resource.data.storyId &&
+          (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt) &&
+          isValidCommentData(storyId, request.resource.data)
+        );
+        allow delete: if isAdmin() || (
+          isAuthenticated() && (
+            resource.data.userId == request.auth.uid ||
+            get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid
+          )
+        );
       }
     }
 
@@ -220,44 +352,76 @@ service cloud.firestore {
 
     match /reports/{reportId} {
       allow read: if isAdmin();
-      allow create: if isAuthenticated(); // Any logged-in user can create a report
-      allow update, delete: if (isAuthenticated() && request.auth.uid == resource.data.senderId) || isAdmin();
+      allow create: if isAdmin() || (isAuthenticated() && isValidReportData(request.resource.data));
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.get('senderId', '') == request.auth.uid &&
+        request.resource.data.get('senderId', '') == resource.data.get('senderId', '') &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        isValidReportData(request.resource.data)
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.get('senderId', '') == request.auth.uid);
     }
 
+    // Legacy collection: web /share submissions now go through the rate-limited FastAPI backend.
     match /story_submissions/{submissionId} {
-      allow read: if isAdmin();
-      allow create: if true; // Allow anyone (including anonymous web users) to submit a story
-      allow update, delete: if (isAuthenticated() && request.auth.uid == resource.data.senderId) || isAdmin();
+      allow read, write: if isAdmin();
     }
 
     match /chat_rooms/{chatId} {
       allow read: if isAuthenticated() && (resource == null || request.auth.uid in resource.data.participants || isAdmin());
-      allow create: if isAuthenticated() && (request.auth.uid in request.resource.data.participants || isAdmin());
-      allow update: if isAuthenticated() && (request.auth.uid in resource.data.participants || isAdmin());
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.participants is list &&
+        request.resource.data.participants.size() >= 2 &&
+        request.resource.data.participants.size() <= 10 &&
+        request.auth.uid in request.resource.data.participants
+      );
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        request.auth.uid in resource.data.participants &&
+        request.resource.data.participants == resource.data.participants
+      );
       allow delete: if (isAuthenticated() && request.auth.uid in resource.data.participants) || isAdmin();
 
       match /messages/{messageId} {
         allow read: if isAuthenticated() && (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
-        allow create: if isAuthenticated() && (request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
-        allow update: if (isAuthenticated() && request.auth.uid == resource.data.senderId) || isAdmin();
+        allow create: if isAdmin() || (
+          isAuthenticated() &&
+          request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants &&
+          request.resource.data.senderId == request.auth.uid &&
+          (!('text' in request.resource.data) || request.resource.data.text == null || (request.resource.data.text is string && request.resource.data.text.size() <= 10000))
+        );
+        allow update: if isAdmin() || (
+          isAuthenticated() &&
+          request.auth.uid == resource.data.senderId &&
+          request.resource.data.senderId == resource.data.senderId &&
+          (!('text' in request.resource.data) || request.resource.data.text == null || (request.resource.data.text is string && request.resource.data.text.size() <= 10000))
+        );
         allow delete: if isAuthenticated() && (request.auth.uid == resource.data.senderId || request.auth.uid in get(/databases/$(database)/documents/chat_rooms/$(chatId)).data.participants || isAdmin());
       }
     }
 
     match /qr_sessions/{sessionId} {
-      allow read, write: if true;
-    }
-
-    match /wedding_quest_players/{playerId} {
-      allow read, write: if true;
-    }
-
-    match /wedding_quest_settings/{settingId} {
-      allow read, write: if true;
-    }
-
-    match /wedding_quest_riddles/{riddleId} {
-      allow read, write: if true;
+      // Strictly deny listing/enumeration of active QR sync sessions
+      allow list: if false;
+      // Single-doc get allowed for a known high-entropy sessionId (unauthenticated /web listener)
+      allow get: if isValidQrSessionId(sessionId);
+      // Unauthenticated /web page creates a fresh 'waiting' session with strict schema & length limits
+      allow create: if isValidQrSessionId(sessionId) &&
+                       isValidQrSessionData(request.resource.data) &&
+                       request.resource.data.status == 'waiting';
+      // Only authenticated mobile scanner can transition an existing 'waiting' session to 'linked'
+      allow update: if isAuthenticated() &&
+                       isValidQrSessionId(sessionId) &&
+                       resource.data.status == 'waiting' &&
+                       isValidQrSessionData(request.resource.data) &&
+                       request.resource.data.status == 'linked' &&
+                       request.resource.data.created_at == resource.data.created_at &&
+                       request.resource.data.expires_at == resource.data.expires_at &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'target_id', 'view_id', 'target_type']);
+      // Desktop /web page cleans up expired or completed sessions by known high-entropy sessionId
+      allow delete: if isValidQrSessionId(sessionId);
     }
 
     match /awareness_meta/{docId} {
@@ -268,6 +432,11 @@ service cloud.firestore {
     match /awareness_content/{docId} {
       allow read: if true;
       allow write: if isAdmin();
+    }
+
+    // Default deny for all other collections (including removed wedding_quest_* collections)
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

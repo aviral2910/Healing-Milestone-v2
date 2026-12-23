@@ -293,6 +293,15 @@ class EmergencyGuideDetailScreen extends ConsumerWidget {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          Text(
+            'For general educational awareness only — not a substitute for professional medical care. In an emergency, call 112 immediately.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+            ),
+          ),
         ],
       ),
     );

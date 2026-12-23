@@ -659,6 +659,15 @@ class _CprMetronomeScreenState extends ConsumerState<CprMetronomeScreen>
                   ),
                 ],
               ),
+              const SizedBox(height: 10),
+              Text(
+                'For general emergency awareness only — always call emergency services (112) immediately.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+                ),
+              ),
             ],
           ),
         ),

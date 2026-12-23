@@ -13,6 +13,7 @@ import 'package:healing_milestones/core/router/app_routes.dart';
 
 import 'package:healing_milestones/features/milestone/presentation/providers/draft_settings_provider.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
+import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 
 enum MenuContext { home, profile }
 
@@ -268,15 +269,33 @@ class SettingsScreen extends ConsumerWidget {
           context,
           title: 'ACCOUNT',
           items: [
-            if (user != null)
+            if (user != null) ...[
+              _SettingsRowData(
+                icon: Icons.block_rounded,
+                title: 'Blocked Users',
+                subtitle: 'Manage accounts you have blocked',
+                mutedIcon: true,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const BlockedUsersScreen(),
+                  ),
+                ),
+              ),
               _SettingsRowData(
                 icon: Icons.logout_rounded,
                 title: 'Logout',
                 subtitle: 'Sign out of your account securely',
-                isDestructive: true,
+                mutedIcon: true,
                 onTap: () => LogoutButton.showLogoutDialog(context, ref),
-              )
-            else
+              ),
+              _SettingsRowData(
+                icon: Icons.delete_forever_rounded,
+                title: 'Delete Account',
+                subtitle: 'Permanently remove your account and data',
+                isDestructive: true,
+                onTap: () => _showDeleteAccountDialog(context, ref),
+              ),
+            ] else
               _SettingsRowData(
                 icon: Icons.login_rounded,
                 title: 'Sign In',
@@ -368,6 +387,17 @@ class SettingsScreen extends ConsumerWidget {
           context,
           title: 'ACCOUNT',
           items: [
+            _SettingsRowData(
+              icon: Icons.block_rounded,
+              title: 'Blocked Users',
+              subtitle: 'Manage accounts you have blocked',
+              mutedIcon: true,
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const BlockedUsersScreen(),
+                ),
+              ),
+            ),
             _SettingsRowData(
               icon: Icons.logout_rounded,
               title: 'Logout',
@@ -539,16 +569,16 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  void _showDeleteAccountDialog(BuildContext context, WidgetRef ref) {
-    final theme = Theme.of(context);
+  void _showDeleteAccountDialog(BuildContext screenContext, WidgetRef ref) {
+    final theme = Theme.of(screenContext);
     showGeneralDialog(
-      context: context,
+      context: screenContext,
       barrierDismissible: true,
       barrierLabel: 'Dismiss',
       barrierColor: theme.dividerColor,
       transitionDuration: const Duration(milliseconds: 300),
-      pageBuilder: (context, animation, secondaryAnimation) => const SizedBox(),
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
+      pageBuilder: (dialogCtx, animation, secondaryAnimation) => const SizedBox(),
+      transitionBuilder: (dialogCtx, animation, secondaryAnimation, child) {
         final curvedAnimation = CurvedAnimation(parent: animation, curve: Curves.easeOutBack);
         return ScaleTransition(
           scale: curvedAnimation,
@@ -577,7 +607,7 @@ class SettingsScreen extends ConsumerWidget {
                 ],
               ),
               content: Text(
-                'Are you sure you want to permanently delete your account?\n\nThis action cannot be undone. All your stories, comments, bookmarks, and chats will be lost forever.',
+                'Are you sure you want to permanently delete your account?\n\nThis action cannot be undone. All your stories, journeys, Medical Vault records, Vehicle QR details, and chats will be permanently removed.',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(fontSize: 15, height: 1.5),
               ),
@@ -588,31 +618,28 @@ class SettingsScreen extends ConsumerWidget {
                   children: [
                     ElevatedButton(
                       onPressed: () async {
-                        final navContext = Navigator.of(context);
-                        final scaffoldMessenger = ScaffoldMessenger.of(context);
-                        
-                        // Show a loading indicator
+                        final navContext = Navigator.of(dialogCtx, rootNavigator: true);
+                        final scaffoldMessenger = ScaffoldMessenger.of(screenContext);
+
                         showDialog(
-                          context: context,
+                          context: dialogCtx,
                           barrierDismissible: false,
-                          builder: (context) => const Center(child: const AppLoader()),
+                          builder: (_) => const Center(child: AppLoader()),
                         );
-                        
+
                         try {
                           await ref.read(authProvider.notifier).deleteAccount();
-                          // Pop loading indicator
-                          navContext.pop();
-                          // Pop dialog
-                          navContext.pop();
-                          
-                          context.go(AppRoutes.home);
+                          if (navContext.canPop()) navContext.pop();
+                          if (navContext.canPop()) navContext.pop();
+
+                          if (screenContext.mounted) {
+                            screenContext.go(AppRoutes.home);
+                          }
                         } catch (e) {
-                          // Pop loading indicator
-                          navContext.pop();
-                          // Pop dialog
-                          navContext.pop();
-                          
-String errorMessage = e.toString();
+                          if (navContext.canPop()) navContext.pop();
+                          if (navContext.canPop()) navContext.pop();
+
+                          String errorMessage = e.toString();
                           if (errorMessage.contains('requires-recent-login')) {
                             final fbUser = FirebaseAuth.instance.currentUser;
                             if (fbUser != null) {
@@ -622,30 +649,34 @@ String errorMessage = e.toString();
                                 if (providerInfo.providerId == 'google.com') isGoogle = true;
                                 if (providerInfo.providerId == 'phone') isPhone = true;
                               }
-                              
+
                               if (isGoogle) {
                                 try {
                                   await ref.read(authProvider.notifier).reauthenticateWithGoogle();
                                   await ref.read(authProvider.notifier).deleteAccount();
-                                  if (context.mounted) context.go(AppRoutes.home);
+                                  if (screenContext.mounted) {
+                                    screenContext.go(AppRoutes.home);
+                                  }
                                   return;
-                                } catch (reAuthErr) {
-                                  errorMessage = 'Google Re-authentication failed. Please log out and log back in.';
+                                } catch (_) {
+                                  errorMessage = 'Google re-authentication failed. Please sign out and sign back in.';
                                 }
                               } else if (isPhone) {
-                                if (context.mounted) {
-                                  _showPhoneReauthDialog(context, ref, fbUser.phoneNumber ?? '');
+                                if (screenContext.mounted) {
+                                  _showPhoneReauthDialog(screenContext, ref, fbUser.phoneNumber ?? '');
                                   return;
                                 }
                               } else {
-                                errorMessage = 'For security reasons, you must log out and log back in before deleting your account.';
+                                errorMessage = 'For security reasons, please sign out and sign back in before deleting your account.';
                                 await ref.read(authProvider.notifier).signOut();
-                                if (context.mounted) context.go(AppRoutes.home);
+                                if (screenContext.mounted) {
+                                  screenContext.go(AppRoutes.home);
+                                }
                               }
                             }
                           }
-                          
-                          if (context.mounted) {
+
+                          if (screenContext.mounted) {
                             scaffoldMessenger.showSnackBar(
                               SnackBar(
                                 content: Text(errorMessage, style: const TextStyle(color: Colors.white)),
@@ -666,7 +697,7 @@ String errorMessage = e.toString();
                     ),
                     const SizedBox(height: 12),
                     TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
+                      onPressed: () => Navigator.of(dialogCtx).pop(),
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 18),
                       ),

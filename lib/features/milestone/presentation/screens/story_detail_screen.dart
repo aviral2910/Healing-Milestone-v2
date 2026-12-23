@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
+import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 import '../../../../shared/widgets/app_loader.dart';
 
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -310,6 +311,17 @@ class StoryDetailScreen extends HookConsumerWidget {
                                     context.push(
                                       AppRoutes.reportStory(story.storyId),
                                     );
+                                  } else if (value == 'block_author' &&
+                                      story.authorId.isNotEmpty) {
+                                    final blocked = await confirmAndBlockUser(
+                                      context,
+                                      ref,
+                                      targetUserId: story.authorId,
+                                      displayName: 'this author',
+                                    );
+                                    if (blocked && context.mounted) {
+                                      context.pop();
+                                    }
                                   }
                                 },
                                 itemBuilder: (context) {
@@ -382,6 +394,26 @@ class StoryDetailScreen extends HookConsumerWidget {
                                           ],
                                         ),
                                       ),
+                                      if (story.authorId.isNotEmpty)
+                                        const PopupMenuItem(
+                                          value: 'block_author',
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                Icons.block_rounded,
+                                                size: 20,
+                                                color: Colors.red,
+                                              ),
+                                              SizedBox(width: 8),
+                                              Text(
+                                                'Block Author',
+                                                style: TextStyle(
+                                                  color: Colors.red,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                     ],
                                   ];
                                 },

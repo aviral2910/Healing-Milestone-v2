@@ -14,6 +14,7 @@ import 'package:healing_milestones/features/journey/data/providers/journey_provi
 import 'package:healing_milestones/features/journey/data/providers/paginated_journey_milestones_provider.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
+import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 import 'package:healing_milestones/shared/widgets/quick_emoji_bar.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
@@ -269,62 +270,111 @@ class _CommentBubble extends ConsumerWidget {
         const SizedBox(width: 12),
         Expanded(
           child: GestureDetector(
-            onLongPress: (isOwner || isStoryOwner)
+            onLongPress: currentUser != null
                 ? () {
-                    showDialog(
+                    showModalBottomSheet<void>(
                       context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Delete Comment'),
-                        content: const Text(
-                          'Are you sure you want to delete this comment?',
-                        ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Cancel'),
-                          ),
-                          TextButton(
-                            onPressed: () async {
-                              Navigator.pop(context); // Close dialog first
-
-                              if (threadType == CommentThreadType.story) {
-                                await ref
-                                    .read(commentRepositoryProvider)
-                                    .deleteComment(targetId, comment.commentId);
-
-                                ref.invalidate(
-                                  paginatedCommentsProvider(targetId),
-                                );
-                                ref.invalidate(paginatedStoriesProvider);
-                                ref.invalidate(userStoriesProvider(ownerId));
-                              } else {
-                                await ref
-                                    .read(journeyRepositoryProvider)
-                                    .deleteMilestoneComment(
-                                      targetId,
-                                      comment.commentId,
+                      builder: (sheetCtx) => SafeArea(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (isOwner || isStoryOwner)
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.delete_outline,
+                                  color: Colors.red,
+                                ),
+                                title: const Text(
+                                  'Delete Comment',
+                                  style: TextStyle(color: Colors.red),
+                                ),
+                                onTap: () async {
+                                  Navigator.pop(sheetCtx);
+                                  if (threadType == CommentThreadType.story) {
+                                    await ref
+                                        .read(commentRepositoryProvider)
+                                        .deleteComment(
+                                          targetId,
+                                          comment.commentId,
+                                        );
+                                    ref.invalidate(
+                                      paginatedCommentsProvider(targetId),
                                     );
-
-                                ref.invalidate(
-                                  paginatedJourneyCommentsProvider(targetId),
-                                );
-                                if (journeyId != null) {
-                                  ref.invalidate(
-                                    paginatedJourneyMilestonesProvider(
-                                      journeyId!,
-                                    ),
+                                    ref.invalidate(paginatedStoriesProvider);
+                                    ref.invalidate(userStoriesProvider(ownerId));
+                                  } else {
+                                    await ref
+                                        .read(journeyRepositoryProvider)
+                                        .deleteMilestoneComment(
+                                          targetId,
+                                          comment.commentId,
+                                        );
+                                    ref.invalidate(
+                                      paginatedJourneyCommentsProvider(targetId),
+                                    );
+                                    if (journeyId != null) {
+                                      ref.invalidate(
+                                        paginatedJourneyMilestonesProvider(
+                                          journeyId!,
+                                        ),
+                                      );
+                                    }
+                                    ref.invalidate(
+                                      recommendedMilestonesProvider,
+                                    );
+                                    ref.invalidate(followingMilestonesProvider);
+                                  }
+                                },
+                              ),
+                            if (!isOwner) ...[
+                              ListTile(
+                                leading: const Icon(
+                                  Icons.flag_outlined,
+                                  color: Colors.orange,
+                                ),
+                                title: const Text('Report Comment'),
+                                onTap: () {
+                                  Navigator.pop(sheetCtx);
+                                  showReportContentSheet(
+                                    context,
+                                    ref,
+                                    targetType: 'comment',
+                                    targetId: comment.commentId,
+                                    targetLabel: 'Comment',
                                   );
-                                }
-                                ref.invalidate(recommendedMilestonesProvider);
-                                ref.invalidate(followingMilestonesProvider);
-                              }
-                            },
-                            child: const Text(
-                              'Delete',
-                              style: TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        ],
+                                },
+                              ),
+                              if (comment.userId.isNotEmpty)
+                                ListTile(
+                                  leading: const Icon(
+                                    Icons.block_rounded,
+                                    color: Colors.red,
+                                  ),
+                                  title: const Text(
+                                    'Block User',
+                                    style: TextStyle(color: Colors.red),
+                                  ),
+                                  onTap: () async {
+                                    Navigator.pop(sheetCtx);
+                                    await confirmAndBlockUser(
+                                      context,
+                                      ref,
+                                      targetUserId: comment.userId,
+                                      displayName: 'this user',
+                                      onBlocked: () {
+                                        if (threadType ==
+                                            CommentThreadType.story) {
+                                          ref.invalidate(
+                                            paginatedCommentsProvider(targetId),
+                                          );
+                                        }
+                                      },
+                                    );
+                                  },
+                                ),
+                            ],
+                          ],
+                        ),
                       ),
                     );
                   }

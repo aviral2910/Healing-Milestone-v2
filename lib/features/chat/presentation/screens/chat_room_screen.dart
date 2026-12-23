@@ -2,6 +2,7 @@ import 'package:healing_milestones/core/router/app_routes.dart';
 
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
+import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 import 'dart:io';
 import 'package:healing_milestones/features/journey/presentation/screens/journey_detail_screen.dart';
 import 'package:healing_milestones/features/milestone/presentation/screens/story_detail_screen.dart';
@@ -215,7 +216,76 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
             );
           },
         ),
-        actions: [],
+        actions: [
+          if (widget.roomType != 'support' &&
+              widget.roomId.startsWith('chat_') &&
+              currentUser != null)
+            Builder(
+              builder: (ctx) {
+                String? otherUid;
+                final parts = widget.roomId.split('_');
+                if (parts.length == 3) {
+                  if (parts[1] == currentUser.userId) {
+                    otherUid = parts[2];
+                  } else if (parts[2] == currentUser.userId) {
+                    otherUid = parts[1];
+                  }
+                }
+                if (otherUid == null) return const SizedBox.shrink();
+                final targetUid = otherUid;
+                return PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (value) async {
+                    if (value == 'report_chat') {
+                      await showReportContentSheet(
+                        ctx,
+                        ref,
+                        targetType: 'chat',
+                        targetId: widget.roomId,
+                        targetLabel: 'Conversation',
+                      );
+                    } else if (value == 'block_user') {
+                      final blocked = await confirmAndBlockUser(
+                        ctx,
+                        ref,
+                        targetUserId: targetUid,
+                        displayName: 'this user',
+                      );
+                      if (blocked && mounted) {
+                        Navigator.of(context).maybePop();
+                      }
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'report_chat',
+                      child: Row(
+                        children: [
+                          Icon(Icons.flag_outlined,
+                              size: 19, color: Colors.orange),
+                          SizedBox(width: 8),
+                          Text('Report Chat',
+                              style: TextStyle(color: Colors.orange)),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'block_user',
+                      child: Row(
+                        children: [
+                          Icon(Icons.block_rounded,
+                              size: 19, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text('Block User',
+                              style: TextStyle(color: Colors.red)),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+        ],
       ),
       body: Stack(
         children: [

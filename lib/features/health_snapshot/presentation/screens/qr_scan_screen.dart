@@ -22,14 +22,16 @@ class _QRScanScreenState extends State<QRScanScreen> {
     for (final barcode in barcodes) {
       if (barcode.rawValue != null) {
         String? sessionId;
-        if (barcode.rawValue!.length == 8) {
-          sessionId = barcode.rawValue;
-        } else if (barcode.rawValue!.contains('session=')) {
-          final uri = Uri.tryParse(barcode.rawValue!);
-          sessionId = uri?.queryParameters['session'];
+        final rawVal = barcode.rawValue!.trim();
+        if (rawVal.contains('session=')) {
+          final uri = Uri.tryParse(rawVal);
+          sessionId = uri?.queryParameters['session']?.trim();
+        } else if (RegExp(r'^[A-Za-z0-9_-]{12,64}$').hasMatch(rawVal)) {
+          sessionId = rawVal;
         }
 
-        if (sessionId != null && sessionId.length == 8) {
+        if (sessionId != null &&
+            RegExp(r'^[A-Za-z0-9_-]{12,64}$').hasMatch(sessionId)) {
           setState(() {
             _isProcessing = true;
           });

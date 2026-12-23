@@ -267,5 +267,14 @@ class ApiStoryRepository implements StoryRepository {
   }
 
   @override
-  Future<void> reportStory({required String storyId, required String reporterId, required String reason}) async {}
+  Future<void> reportStory({
+    required String storyId,
+    required String reporterId,
+    required String reason,
+  }) async {
+    await _apiClient.dio.post(
+      '/api/stories/$storyId/report',
+      data: {'reason': reason},
+    );
+  }
 }

@@ -14,6 +14,7 @@ import '../../../../core/presentation/widgets/user_badge.dart';
 import '../../../../shared/widgets/story_card.dart';
 import '../../../../shared/widgets/qr_share_preview.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
+import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 import '../../../../features/journey/presentation/widgets/public_journey_carousel.dart';
 
 class PublicProfileScreen extends ConsumerStatefulWidget {
@@ -53,6 +54,7 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final userAsync = ref.watch(userByIdProvider(widget.userId));
+    final currentUser = ref.watch(currentUserProvider);
 
     return PopScope(
       canPop: false,
@@ -101,6 +103,58 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
                           showProfileShareOptions(context, user.userId);
                         },
                       ),
+                      if (currentUser != null &&
+                          currentUser.userId != user.userId)
+                        PopupMenuButton<String>(
+                          icon: const Icon(Icons.more_vert),
+                          onSelected: (value) async {
+                            if (value == 'report_user') {
+                              await showReportContentSheet(
+                                context,
+                                ref,
+                                targetType: 'user',
+                                targetId: user.userId,
+                                targetLabel: 'User',
+                              );
+                            } else if (value == 'block_user') {
+                              final blocked = await confirmAndBlockUser(
+                                context,
+                                ref,
+                                targetUserId: user.userId,
+                                displayName: user.displayName,
+                              );
+                              if (blocked && mounted) {
+                                Navigator.of(context).maybePop();
+                              }
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'report_user',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.flag_outlined,
+                                      size: 19, color: Colors.orange),
+                                  SizedBox(width: 8),
+                                  Text('Report User',
+                                      style: TextStyle(color: Colors.orange)),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'block_user',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.block_rounded,
+                                      size: 19, color: Colors.red),
+                                  SizedBox(width: 8),
+                                  Text('Block User',
+                                      style: TextStyle(color: Colors.red)),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                   SliverToBoxAdapter(

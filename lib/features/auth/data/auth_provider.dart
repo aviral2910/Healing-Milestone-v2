@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:convert';
 import '../../../../main.dart';
@@ -444,25 +445,39 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
   Future<void> deleteAccount() async {
     final currentState = state.value;
     try {
+      final fbUser = fb.FirebaseAuth.instance.currentUser;
+      // Check recent login before wiping PostgreSQL so a stale session re-authenticates first
+      final lastSignIn = fbUser?.metadata.lastSignInTime;
+      if (fbUser != null &&
+          lastSignIn != null &&
+          DateTime.now().difference(lastSignIn).inMinutes >= 5) {
+        throw fb.FirebaseAuthException(
+          code: 'requires-recent-login',
+          message: 'Please re-authenticate before deleting your account.',
+        );
+      }
+
       if (currentState?.authUser?.uid != null) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove('cached_user_model_${currentState!.authUser!.uid}');
       }
       state = const AsyncValue.loading();
 
-      // 1. Delete user from the backend database (PostgreSQL)
+      // 1. Delete user data from backend (PostgreSQL, Vehicle QR PII, R2 files, Firestore chats & Firebase Auth)
+      await _userRepository.deleteUserData();
+
+      // 2. Ensure Firebase Authentication session is deleted/cleared on device
       try {
-        await _userRepository.deleteUserData();
-      } catch (e) {
-        // If the backend user is already deleted (e.g. from a previous failed attempt that hit requires-recent-login),
-        // it might throw a 401 or 404. We can safely ignore it and proceed to delete the Firebase user.
-        print('Backend deletion failed/already deleted: $e');
+        await _authRepository.deleteAccount();
+      } on fb.FirebaseAuthException catch (fbErr) {
+        if (fbErr.code == 'user-not-found' ||
+            fbErr.code == 'user-token-expired' ||
+            fbErr.code == 'requires-recent-login') {
+          await _authRepository.signOut();
+        } else {
+          rethrow;
+        }
       }
-
-      // 2. Delete user from Firebase Authentication
-      await _authRepository.deleteAccount();
-
-      // The authStateChanges listener will handle transition to unauthenticated automatically.
     } catch (e, st) {
       if (currentState != null) {
         state = AsyncData(currentState);
