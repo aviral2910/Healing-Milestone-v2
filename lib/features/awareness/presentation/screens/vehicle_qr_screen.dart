@@ -30,6 +30,10 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
   Map<String, dynamic>? _privacyPlan;
   final Set<String> _expandedAlerts = {};
   bool _callerCardExpanded = false;
+  bool _savingContact = false;
+
+  static const _contactChannel =
+      MethodChannel('com.genesisapps.healingmilestones/contact_card');
 
   static const _dndOptions = <(int, String)>[
     (10, '10 min'),
@@ -376,9 +380,54 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
     _openShieldManagerSheet();
   }
 
-  Future<void> _saveCallerContactCard(String vcardUrl) async {
+  Future<void> _saveCallerContactCard(
+    String vcardUrl, {
+    String callerNumber = '',
+  }) async {
+    if (_savingContact) return;
     final uri = Uri.tryParse(vcardUrl);
     if (uri == null) return;
+
+    if (Platform.isAndroid) {
+      setState(() => _savingContact = true);
+      try {
+        final dio = Dio(
+          BaseOptions(
+            connectTimeout: const Duration(seconds: 12),
+            receiveTimeout: const Duration(seconds: 12),
+          ),
+        );
+        final response = await dio.get<List<int>>(
+          vcardUrl,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        final bytes = response.data;
+        if (bytes != null && bytes.isNotEmpty) {
+          final tempDir = await getTemporaryDirectory();
+          final vcardDir = Directory('${tempDir.path}/vcards');
+          if (!await vcardDir.exists()) {
+            await vcardDir.create(recursive: true);
+          }
+          final file = File('${vcardDir.path}/HealingMilestones.vcf');
+          await file.writeAsBytes(bytes, flush: true);
+          final opened = await _contactChannel.invokeMethod<bool>(
+                'openVcard',
+                {
+                  'path': file.path,
+                  'name': 'Healing Milestones',
+                  'phone': callerNumber,
+                },
+              ) ??
+              false;
+          if (opened) return;
+        }
+      } catch (_) {
+        // Fall through to browser download fallback below
+      } finally {
+        if (mounted) setState(() => _savingContact = false);
+      }
+    }
+
     final launched = await launchUrl(
       uri,
       mode: LaunchMode.externalApplication,
@@ -2488,10 +2537,14 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                               children: [
                                                 Expanded(
                                                   child: ElevatedButton.icon(
-                                                    onPressed: () =>
-                                                        _saveCallerContactCard(
-                                                      vcardUrl,
-                                                    ),
+                                                    onPressed: _savingContact
+                                                        ? null
+                                                        : () =>
+                                                            _saveCallerContactCard(
+                                                              vcardUrl,
+                                                              callerNumber:
+                                                                  callerNum,
+                                                            ),
                                                     style: ElevatedButton
                                                         .styleFrom(
                                                       backgroundColor: primary,
@@ -2511,13 +2564,27 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                                 .circular(22),
                                                       ),
                                                     ),
-                                                    icon: const Icon(
-                                                      Icons
-                                                          .person_add_alt_1_rounded,
-                                                      size: 16,
-                                                    ),
+                                                    icon: _savingContact
+                                                        ? SizedBox(
+                                                            width: 14,
+                                                            height: 14,
+                                                            child:
+                                                                CircularProgressIndicator(
+                                                              strokeWidth: 2,
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .onPrimary,
+                                                            ),
+                                                          )
+                                                        : const Icon(
+                                                            Icons
+                                                                .person_add_alt_1_rounded,
+                                                            size: 16,
+                                                          ),
                                                     label: Text(
-                                                      'Save Contact',
+                                                      _savingContact
+                                                          ? 'Opening...'
+                                                          : 'Save Contact',
                                                       style: GoogleFonts.outfit(
                                                         fontSize: 12.5,
                                                         fontWeight:
