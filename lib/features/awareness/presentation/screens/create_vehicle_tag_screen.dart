@@ -502,7 +502,7 @@ class _CreateVehicleTagScreenState
           fontSize: 10.5,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.9,
-          color: theme.colorScheme.onSurfaceVariant,
+          color: primary.withValues(alpha: 0.9),
         ),
       ),
       const SizedBox(height: 8),
@@ -527,9 +527,11 @@ class _CreateVehicleTagScreenState
                     borderRadius: BorderRadius.circular(20),
                     color: selected
                         ? primary
-                        : theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                        : primary.withValues(alpha: 0.11),
                     border: Border.all(
-                      color: selected ? primary : theme.dividerColor,
+                      color: selected
+                          ? primary
+                          : primary.withValues(alpha: 0.38),
                     ),
                   ),
                   child: Text(
@@ -539,7 +541,7 @@ class _CreateVehicleTagScreenState
                       fontWeight: FontWeight.w700,
                       color: selected
                           ? theme.colorScheme.onPrimary
-                          : theme.colorScheme.onSurfaceVariant,
+                          : primary,
                     ),
                   ),
                 ),
