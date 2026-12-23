@@ -1,18 +1,15 @@
-import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/network/api_client.dart';
 import 'create_vehicle_tag_screen.dart';
 import '../widgets/ice_contact_editor.dart';
+import '../widgets/safe_caller_contact_card.dart';
 import 'vehicle_tag_scan_screen.dart';
 
 class VehicleQrScreen extends ConsumerStatefulWidget {
@@ -30,10 +27,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
   Map<String, dynamic>? _privacyPlan;
   final Set<String> _expandedAlerts = {};
   bool _callerCardExpanded = false;
-  bool _savingContact = false;
-
-  static const _contactChannel =
-      MethodChannel('com.genesisapps.healingmilestones/contact_card');
 
   static const _dndOptions = <(int, String)>[
     (10, '10 min'),
@@ -163,13 +156,29 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
       ]);
       final raw = results[0].data?['tags'];
       final planRaw = results[1].data;
+      final nextPlan =
+          planRaw is Map<String, dynamic> ? planRaw : _privacyPlan;
+      final isPrivacyActive = (nextPlan?['isActive'] as bool?) ?? false;
+      final callerNum =
+          ((nextPlan?['maskedCallerNumber'] as String?) ?? '').trim();
+      var shouldAutoExpand = false;
+      if (isPrivacyActive && callerNum.isNotEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        const key = 'safe_caller_first_seen_v1';
+        if (!(prefs.getBool(key) ?? false)) {
+          shouldAutoExpand = true;
+          await prefs.setBool(key, true);
+        }
+      }
       if (!mounted) return;
       setState(() {
         _tags = raw is List
             ? raw.whereType<Map<String, dynamic>>().toList()
             : [];
-        _privacyPlan =
-            planRaw is Map<String, dynamic> ? planRaw : _privacyPlan;
+        _privacyPlan = nextPlan;
+        if (shouldAutoExpand) {
+          _callerCardExpanded = true;
+        }
         _loading = false;
       });
     } catch (_) {
@@ -378,103 +387,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
 
   void _showPrivacyShieldInfoSheet() {
     _openShieldManagerSheet();
-  }
-
-  Future<void> _saveCallerContactCard(
-    String vcardUrl, {
-    String callerNumber = '',
-  }) async {
-    if (_savingContact) return;
-    final uri = Uri.tryParse(vcardUrl);
-    if (uri == null) return;
-
-    if (Platform.isAndroid) {
-      setState(() => _savingContact = true);
-      try {
-        final dio = Dio(
-          BaseOptions(
-            connectTimeout: const Duration(seconds: 12),
-            receiveTimeout: const Duration(seconds: 12),
-          ),
-        );
-        final response = await dio.get<List<int>>(
-          vcardUrl,
-          options: Options(responseType: ResponseType.bytes),
-        );
-        final bytes = response.data;
-        if (bytes != null && bytes.isNotEmpty) {
-          final tempDir = await getTemporaryDirectory();
-          final vcardDir = Directory('${tempDir.path}/vcards');
-          if (!await vcardDir.exists()) {
-            await vcardDir.create(recursive: true);
-          }
-          final file = File('${vcardDir.path}/HealingMilestones.vcf');
-          await file.writeAsBytes(bytes, flush: true);
-          final opened = await _contactChannel.invokeMethod<bool>(
-                'openVcard',
-                {
-                  'path': file.path,
-                  'name': 'Healing Milestones',
-                  'phone': callerNumber,
-                },
-              ) ??
-              false;
-          if (opened) return;
-        }
-      } catch (_) {
-        // Fall through to browser download fallback below
-      } finally {
-        if (mounted) setState(() => _savingContact = false);
-      }
-    }
-
-    final launched = await launchUrl(
-      uri,
-      mode: LaunchMode.externalApplication,
-    );
-    if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not open contact card download.'),
-        ),
-      );
-    }
-  }
-
-  Future<void> _shareCallerContactCard({
-    required String callerNumber,
-    required String vcardUrl,
-  }) async {
-    final shareText =
-        'Save this Healing Milestones contact ($callerNumber) so masked vehicle & emergency (ICE) calls show as Healing Milestones instead of spam.\n\nTap to save with logo: $vcardUrl';
-    try {
-      final resp = await ref.read(apiClientProvider).dio.get<List<int>>(
-            '/api/tags-qr/caller-contact.vcf',
-            options: Options(responseType: ResponseType.bytes),
-          );
-      final bytes = resp.data;
-      if (bytes != null && bytes.isNotEmpty) {
-        final dir = await getTemporaryDirectory();
-        final file = File('${dir.path}/HealingMilestones.vcf');
-        await file.writeAsBytes(bytes, flush: true);
-        await SharePlus.instance.share(
-          ShareParams(
-            files: [XFile(file.path, mimeType: 'text/vcard')],
-            text: shareText,
-            subject: 'Healing Milestones',
-          ),
-        );
-        return;
-      }
-    } catch (_) {
-      // Fallback to sharing number + direct link
-    }
-    await SharePlus.instance.share(
-      ShareParams(
-        text: shareText,
-        subject: 'Healing Milestones',
-      ),
-    );
   }
 
   Future<void> _openShieldManagerSheet() async {
@@ -2384,270 +2296,28 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                       ],
                     ),
                   ),
-                  // Collapsible Safe Caller Contact Card directly on My Vehicle QR screen
-                  if (((_privacyPlan?['maskedCallerNumber'] as String?) ?? '')
-                      .isNotEmpty) ...[
+                  // Collapsible Safe Caller Contact Card (only when Privacy Shield is active)
+                  if (((_privacyPlan?['isActive'] as bool?) ?? false) &&
+                      (((_privacyPlan?['maskedCallerNumber'] as String?) ?? '')
+                          .trim()
+                          .isNotEmpty)) ...[
                     const SizedBox(height: 12),
-                    Builder(
-                      builder: (_) {
-                        final callerNum =
-                            (_privacyPlan?['maskedCallerNumber'] as String?)
-                                    ?.trim() ??
-                                '';
-                        final vcardUrl = (_privacyPlan?['callerVcardUrl']
-                                as String?) ??
-                            'https://healing-milestones-api.onrender.com/api/tags-qr/caller-contact.vcf';
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(24),
-                            border: Border.all(
-                              color: _callerCardExpanded
-                                  ? primary.withValues(alpha: 0.4)
-                                  : theme.dividerColor,
-                            ),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            children: [
-                              InkWell(
-                                onTap: () => setState(
-                                  () => _callerCardExpanded =
-                                      !_callerCardExpanded,
-                                ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 12,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      ClipRRect(
-                                        borderRadius: BorderRadius.circular(10),
-                                        child: Image.asset(
-                                          'assets/logo.png',
-                                          width: 34,
-                                          height: 34,
-                                          fit: BoxFit.cover,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 11),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Save Healing Milestones Contact',
-                                              style: GoogleFonts.outfit(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 1),
-                                            Text(
-                                              callerNum,
-                                              style: GoogleFonts.outfit(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w700,
-                                                color: primary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      AnimatedRotation(
-                                        turns:
-                                            _callerCardExpanded ? 0.5 : 0.0,
-                                        duration: const Duration(
-                                          milliseconds: 200,
-                                        ),
-                                        child: Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          size: 22,
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              AnimatedSize(
-                                duration: const Duration(milliseconds: 220),
-                                curve: Curves.easeOutCubic,
-                                alignment: Alignment.topCenter,
-                                child: _callerCardExpanded
-                                    ? Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          14,
-                                          0,
-                                          14,
-                                          14,
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Divider(
-                                              height: 1,
-                                              color: theme.dividerColor,
-                                            ),
-                                            const SizedBox(height: 10),
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: Text(
-                                                    'Save with logo so masked vehicle & ICE calls show as Healing Milestones instead of spam.',
-                                                    style: GoogleFonts.outfit(
-                                                      fontSize: 12,
-                                                      height: 1.4,
-                                                      color: theme.colorScheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                                  ),
-                                                ),
-                                                IconButton(
-                                                  tooltip: 'Copy number',
-                                                  icon: const Icon(
-                                                    Icons.copy_rounded,
-                                                    size: 18,
-                                                  ),
-                                                  onPressed: () {
-                                                    Clipboard.setData(
-                                                      ClipboardData(
-                                                        text: callerNum,
-                                                      ),
-                                                    );
-                                                    ScaffoldMessenger.of(
-                                                      context,
-                                                    ).showSnackBar(
-                                                      const SnackBar(
-                                                        content: Text(
-                                                          'Healing Milestones number copied',
-                                                        ),
-                                                      ),
-                                                    );
-                                                  },
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 10),
-                                            Row(
-                                              children: [
-                                                Expanded(
-                                                  child: ElevatedButton.icon(
-                                                    onPressed: _savingContact
-                                                        ? null
-                                                        : () =>
-                                                            _saveCallerContactCard(
-                                                              vcardUrl,
-                                                              callerNumber:
-                                                                  callerNum,
-                                                            ),
-                                                    style: ElevatedButton
-                                                        .styleFrom(
-                                                      backgroundColor: primary,
-                                                      foregroundColor: theme
-                                                          .colorScheme
-                                                          .onPrimary,
-                                                      elevation: 0,
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                        vertical: 11,
-                                                        horizontal: 10,
-                                                      ),
-                                                      shape:
-                                                          RoundedRectangleBorder(
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(22),
-                                                      ),
-                                                    ),
-                                                    icon: _savingContact
-                                                        ? SizedBox(
-                                                            width: 14,
-                                                            height: 14,
-                                                            child:
-                                                                CircularProgressIndicator(
-                                                              strokeWidth: 2,
-                                                              color: theme
-                                                                  .colorScheme
-                                                                  .onPrimary,
-                                                            ),
-                                                          )
-                                                        : const Icon(
-                                                            Icons
-                                                                .person_add_alt_1_rounded,
-                                                            size: 16,
-                                                          ),
-                                                    label: Text(
-                                                      _savingContact
-                                                          ? 'Opening...'
-                                                          : 'Save Contact',
-                                                      style: GoogleFonts.outfit(
-                                                        fontSize: 12.5,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                Expanded(
-                                                  child: OutlinedButton.icon(
-                                                    onPressed: () =>
-                                                        _shareCallerContactCard(
-                                                      callerNumber: callerNum,
-                                                      vcardUrl: vcardUrl,
-                                                    ),
-                                                    style: OutlinedButton
-                                                        .styleFrom(
-                                                      foregroundColor: theme
-                                                          .colorScheme
-                                                          .onSurface,
-                                                      side: BorderSide(
-                                                        color:
-                                                            theme.dividerColor,
-                                                      ),
-                                                      padding: const EdgeInsets
-                                                          .symmetric(
-                                                        vertical: 11,
-                                                        horizontal: 10,
-                                                      ),
-                                                      shape:
-                                                          RoundedRectangleBorder(
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(22),
-                                                      ),
-                                                    ),
-                                                    icon: Icon(
-                                                      Icons.share_rounded,
-                                                      size: 16,
-                                                      color: primary,
-                                                    ),
-                                                    label: Text(
-                                                      'Share Family',
-                                                      style: GoogleFonts.outfit(
-                                                        fontSize: 12.5,
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ],
-                                        ),
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                    SafeCallerContactCard(
+                      key: ValueKey('safe_caller_$_callerCardExpanded'),
+                      callerNumber:
+                          ((_privacyPlan?['maskedCallerNumber'] as String?) ??
+                                  '')
+                              .trim(),
+                      vcardUrl:
+                          ((_privacyPlan?['callerVcardUrl'] as String?) ?? '')
+                                  .trim()
+                                  .isNotEmpty
+                              ? ((_privacyPlan?['callerVcardUrl'] as String?) ??
+                                      '')
+                                  .trim()
+                              : kDefaultCallerVcardUrl,
+                      collapsible: true,
+                      initiallyExpanded: _callerCardExpanded,
                     ),
                   ],
                   if (_error != null) ...[

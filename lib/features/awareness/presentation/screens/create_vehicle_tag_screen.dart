@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../../core/network/api_client.dart';
 import '../widgets/ice_contact_editor.dart';
+import '../widgets/safe_caller_contact_card.dart';
 
 class CreateVehicleTagScreen extends ConsumerStatefulWidget {
   const CreateVehicleTagScreen({super.key});
@@ -19,6 +20,8 @@ class _CreateVehicleTagScreenState
   bool _submitting = false;
   bool _privacyMode = false;
   bool _hasPrivacyShield = false;
+  String _maskedCallerNumber = '';
+  String _callerVcardUrl = kDefaultCallerVcardUrl;
   bool _showIce = true;
   bool _showClaimField = false;
   String _iceBloodGroup = '';
@@ -67,11 +70,19 @@ class _CreateVehicleTagScreenState
         dio.get('/api/tags-qr/mine'),
       ]);
       final isActive = (results[0].data?['isActive'] as bool?) ?? false;
+      final callerNum =
+          (results[0].data?['maskedCallerNumber'] as String?)?.trim() ?? '';
+      final vcardUrl =
+          (results[0].data?['callerVcardUrl'] as String?)?.trim() ?? '';
       final rawTags = results[1].data?['tags'];
       if (!mounted) return;
       setState(() {
         _hasPrivacyShield = isActive;
         _privacyMode = isActive;
+        _maskedCallerNumber = callerNum;
+        if (vcardUrl.isNotEmpty) {
+          _callerVcardUrl = vcardUrl;
+        }
         _mineTags = rawTags is List ? rawTags : [];
       });
     } catch (_) {}
@@ -820,6 +831,20 @@ class _CreateVehicleTagScreenState
             ),
           ],
         ),
+      ),
+      AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: shieldActive && _maskedCallerNumber.isNotEmpty
+            ? Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: SafeCallerContactCard(
+                  callerNumber: _maskedCallerNumber,
+                  vcardUrl: _callerVcardUrl,
+                ),
+              )
+            : const SizedBox.shrink(),
       ),
       const SizedBox(height: 14),
       IceContactEditor(
