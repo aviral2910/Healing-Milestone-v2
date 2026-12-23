@@ -222,7 +222,7 @@ class IceContactEditor extends StatelessWidget {
                             fontSize: 10,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 0.9,
-                            color: theme.colorScheme.onSurfaceVariant,
+                            color: primary.withValues(alpha: 0.9),
                           ),
                         ),
                         const SizedBox(height: 7),
@@ -253,14 +253,13 @@ class IceContactEditor extends StatelessWidget {
                                       ),
                                       decoration: BoxDecoration(
                                         color: selected
-                                            ? primary.withValues(alpha: 0.16)
-                                            : theme.colorScheme.onSurface
-                                                .withValues(alpha: 0.04),
+                                            ? primary
+                                            : primary.withValues(alpha: 0.11),
                                         borderRadius: BorderRadius.circular(20),
                                         border: Border.all(
                                           color: selected
                                               ? primary
-                                              : theme.dividerColor,
+                                              : primary.withValues(alpha: 0.38),
                                         ),
                                       ),
                                       child: Row(
@@ -276,9 +275,8 @@ class IceContactEditor extends StatelessWidget {
                                                         .favorite_outline_rounded),
                                             size: 14,
                                             color: selected
-                                                ? primary
-                                                : theme.colorScheme
-                                                    .onSurfaceVariant,
+                                                ? theme.colorScheme.onPrimary
+                                                : primary,
                                           ),
                                           const SizedBox(width: 6),
                                           Text(
@@ -287,8 +285,8 @@ class IceContactEditor extends StatelessWidget {
                                               fontSize: 12,
                                               fontWeight: FontWeight.w700,
                                               color: selected
-                                                  ? primary
-                                                  : theme.colorScheme.onSurface,
+                                                  ? theme.colorScheme.onPrimary
+                                                  : primary,
                                             ),
                                           ),
                                         ],
@@ -310,9 +308,11 @@ class IceContactEditor extends StatelessWidget {
                                     vertical: 7,
                                   ),
                                   decoration: BoxDecoration(
+                                    color: primary.withValues(alpha: 0.05),
                                     borderRadius: BorderRadius.circular(20),
-                                    border:
-                                        Border.all(color: theme.dividerColor),
+                                    border: Border.all(
+                                      color: primary.withValues(alpha: 0.32),
+                                    ),
                                   ),
                                   child: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -320,8 +320,7 @@ class IceContactEditor extends StatelessWidget {
                                       Icon(
                                         Icons.person_add_alt_1_outlined,
                                         size: 14,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
+                                        color: primary.withValues(alpha: 0.85),
                                       ),
                                       const SizedBox(width: 5),
                                       Text(
@@ -329,8 +328,7 @@ class IceContactEditor extends StatelessWidget {
                                         style: GoogleFonts.outfit(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w700,
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
+                                          color: primary.withValues(alpha: 0.85),
                                         ),
                                       ),
                                     ],
