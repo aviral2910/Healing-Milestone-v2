@@ -20,6 +20,7 @@ class _CreateVehicleTagScreenState
   bool _privacyMode = false;
   bool _hasPrivacyShield = false;
   bool _showIce = true;
+  bool _showClaimField = false;
   String _iceBloodGroup = '';
   List<dynamic> _mineTags = [];
   String? _error;
@@ -28,8 +29,8 @@ class _CreateVehicleTagScreenState
     'My Car',
     'My Bike',
     "Dad's Car",
-    "Mom / Wife's Scooter",
-    'Family Vehicle',
+    "Mom's Scooter",
+    'Family',
   ];
 
   final _vehicleNumberCtrl = TextEditingController();
@@ -45,6 +46,12 @@ class _CreateVehicleTagScreenState
 
   String _normalizeVehicleNumber(String raw) =>
       raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  bool get _isPlateValid =>
+      _vehicleNumberRe.hasMatch(_normalizeVehicleNumber(_vehicleNumberCtrl.text));
+
+  bool get _isPhoneValid =>
+      _phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length >= 10;
 
   @override
   void initState() {
@@ -81,10 +88,30 @@ class _CreateVehicleTagScreenState
     super.dispose();
   }
 
+  void _advanceToStepTwo() {
+    if (!_isPlateValid) {
+      setState(() {
+        _error = 'Enter a valid vehicle number (e.g. KA01AB1234 or 22BH1234AA).';
+      });
+      return;
+    }
+    if (!_isPhoneValid) {
+      setState(() {
+        _error = 'Enter a valid 10-digit WhatsApp / phone number.';
+      });
+      return;
+    }
+    setState(() {
+      _error = null;
+      _step = 1;
+    });
+  }
+
   Future<void> _submit() async {
     final vehicleNumber = _normalizeVehicleNumber(_vehicleNumberCtrl.text);
     if (!_vehicleNumberRe.hasMatch(vehicleNumber)) {
       setState(() {
+        _step = 0;
         _error = 'Enter a valid vehicle number (e.g. KA01AB1234 or 22BH1234AA).';
       });
       return;
@@ -92,6 +119,7 @@ class _CreateVehicleTagScreenState
     final phoneDigits = _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
     if (phoneDigits.length < 10) {
       setState(() {
+        _step = 0;
         _error = 'Enter a valid 10-digit WhatsApp / phone number.';
       });
       return;
@@ -159,433 +187,744 @@ class _CreateVehicleTagScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final primary = theme.colorScheme.primary;
+    final errColor = theme.colorScheme.error;
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('New Vehicle Tag')),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
-          children: [
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: primary.withValues(alpha: 0.10),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: primary.withValues(alpha: 0.28)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.public_rounded, size: 16, color: primary),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Currently available in India only (+91 numbers & Indian vehicle plates).',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurface,
-                        height: 1.35,
-                      ),
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _step > 0) {
+          setState(() {
+            _error = null;
+            _step = 0;
+          });
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            'New Vehicle Tag',
+            style: GoogleFonts.outfit(
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+            ),
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: primary.withValues(alpha: 0.30),
                     ),
                   ),
-                ],
-              ),
-            ),
-            Text(
-              'STEP ${_step + 1} OF 3',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: primary,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: List.generate(3, (i) {
-                return Expanded(
-                  child: Container(
-                    height: 5,
-                    margin: EdgeInsets.only(right: i < 2 ? 6 : 0),
-                    decoration: BoxDecoration(
-                      color: i <= _step ? primary : theme.dividerColor,
-                      borderRadius: BorderRadius.circular(4),
+                  child: Text(
+                    '${_step + 1} / 2',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: primary,
                     ),
                   ),
-                );
-              }),
+                ),
+              ),
             ),
-            if (_error != null) ...[
-              const SizedBox(height: 14),
-              Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-            ],
-            const SizedBox(height: 24),
-            if (_step == 0) ...[
-              Text(
-                'Which vehicle is this tag for?',
-                style: GoogleFonts.outfit(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
+          ],
+        ),
+        bottomNavigationBar: SafeArea(
+          top: false,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+            decoration: BoxDecoration(
+              color: theme.scaffoldBackgroundColor,
+              border: Border(
+                top: BorderSide(
+                  color: theme.dividerColor.withValues(alpha: 0.5),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Enter your Indian registration number and an optional nickname.',
-                style: GoogleFonts.lora(
-                  fontSize: 13,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 18),
-              _styledField(
-                theme: theme,
-                controller: _vehicleNumberCtrl,
-                label: 'VEHICLE NUMBER *',
-                hint: 'e.g. KA01AB1234 or 22BH1234AA',
-                caps: TextCapitalization.characters,
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'QUICK LABEL FOR FAMILY VEHICLES',
-                style: GoogleFonts.outfit(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.8,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: _familyPresets.map((preset) {
-                  final selected = _labelCtrl.text.trim() == preset;
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => setState(() => _labelCtrl.text = preset),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        color: selected
-                            ? primary
-                            : primary.withValues(alpha: 0.12),
-                        border: Border.all(
-                          color: selected
-                              ? primary
-                              : primary.withValues(alpha: 0.35),
+            ),
+            child: _step == 0
+                ? SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 15),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(26),
                         ),
                       ),
+                      onPressed: _advanceToStepTwo,
                       child: Text(
-                        preset,
+                        'Continue',
                         style: GoogleFonts.outfit(
-                          fontSize: 12,
                           fontWeight: FontWeight.w800,
-                          color: selected
-                              ? theme.colorScheme.onPrimary
-                              : primary,
+                          fontSize: 15,
                         ),
+                      ),
+                    ),
+                  )
+                : Row(
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: theme.colorScheme.onSurface,
+                          side: BorderSide(color: theme.dividerColor),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 22,
+                            vertical: 14,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(26),
+                          ),
+                        ),
+                        onPressed: _submitting
+                            ? null
+                            : () => setState(() {
+                                  _error = null;
+                                  _step = 0;
+                                }),
+                        child: Text(
+                          'Back',
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: primary,
+                            foregroundColor: theme.colorScheme.onPrimary,
+                            elevation: 0,
+                            padding: const EdgeInsets.symmetric(vertical: 15),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(26),
+                            ),
+                          ),
+                          onPressed: _submitting ? null : _submit,
+                          child: _submitting
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: theme.colorScheme.onPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Text(
+                                      'Saving...',
+                                      style: GoogleFonts.outfit(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Text(
+                                  'Generate Tag',
+                                  style: GoogleFonts.outfit(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+          ),
+        ),
+        body: Column(
+          children: [
+            // Thin 2-segment animated progress bar
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: Row(
+                children: List.generate(2, (i) {
+                  return Expanded(
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      height: 3,
+                      margin: EdgeInsets.only(right: i == 0 ? 6 : 0),
+                      decoration: BoxDecoration(
+                        color: i <= _step
+                            ? primary
+                            : theme.dividerColor.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(4),
                       ),
                     ),
                   );
-                }).toList(),
-              ),
-              const SizedBox(height: 14),
-              _styledField(
-                theme: theme,
-                controller: _labelCtrl,
-                label: 'NICKNAME / VEHICLE NAME (OPTIONAL)',
-                hint: "e.g. White Swift or Dad's Brezza",
-                onChanged: (_) => setState(() {}),
-              ),
-              const SizedBox(height: 12),
-              _styledField(
-                theme: theme,
-                controller: _claimCtrl,
-                label: 'PREPRINTED STICKER CODE (OPTIONAL)',
-                hint: 'e.g. HM8492A',
-                caps: TextCapitalization.characters,
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: primary,
-                    foregroundColor: theme.colorScheme.onPrimary,
-                    elevation: 0,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(30),
-                    ),
-                  ),
-                  onPressed: () {
-                    final normalized =
-                        _normalizeVehicleNumber(_vehicleNumberCtrl.text);
-                    if (!_vehicleNumberRe.hasMatch(normalized)) {
-                      setState(() {
-                        _error =
-                            'Enter a valid vehicle number (e.g. KA01AB1234 or 22BH1234AA).';
-                      });
-                      return;
-                    }
-                    setState(() {
-                      _error = null;
-                      _step = 1;
-                    });
-                  },
-                  child: Text(
-                    'Next',
-                    style: GoogleFonts.outfit(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-              ),
-            ] else if (_step == 1) ...[
-              Text(
-                'Where should we send alerts?',
-                style: GoogleFonts.outfit(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                "Enter the driver's WhatsApp / phone number — can be your parent's, spouse's, or your own.",
-                style: GoogleFonts.lora(
-                  fontSize: 13,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 18),
-              _styledField(
-                theme: theme,
-                controller: _phoneCtrl,
-                label: 'WHATSAPP / PHONE NUMBER *',
-                hint: 'e.g. +91 98765 43210',
-                keyboardType: TextInputType.phone,
-                onChanged: (_) {
-                  if (_error != null) setState(() => _error = null);
-                },
-              ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: theme.dividerColor),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 13,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                    ),
-                    onPressed: () => setState(() => _step = 0),
-                    child: Text(
-                      'Back',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  const Spacer(),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 28,
-                        vertical: 14,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                    ),
-                    onPressed: () {
-                      final digits =
-                          _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                      if (digits.length < 10) {
-                        setState(() {
-                          _error =
-                              'Enter a valid 10-digit WhatsApp / phone number.';
-                        });
-                        return;
-                      }
-                      setState(() {
-                        _error = null;
-                        _step = 2;
-                      });
-                    },
-                    child: Text(
-                      'Next',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
-              ),
-            ] else ...[
-              Text(
-                'Choose Privacy Mode',
-                style: GoogleFonts.outfit(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Material(
-                color: theme.colorScheme.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  side: BorderSide(color: theme.dividerColor),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  child: SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(
-                      'Privacy Shield',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: Text(
-                      _hasPrivacyShield
-                          ? 'Hide driver number; receive private alerts & masked calls'
-                          : 'Direct Mode active (driver number visible on scan)',
-                      style: GoogleFonts.lora(fontSize: 12.5),
-                    ),
-                    value: _hasPrivacyShield && _privacyMode,
-                    onChanged: _hasPrivacyShield
-                        ? (v) => setState(() => _privacyMode = v)
-                        : null,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              IceContactEditor(
-                showIce: _showIce,
-                onToggleShowIce: (v) => setState(() => _showIce = v),
-                nameController: _iceNameCtrl,
-                phoneController: _icePhoneCtrl,
-                bloodGroup: _iceBloodGroup,
-                onBloodGroupChanged: (bg) =>
-                    setState(() => _iceBloodGroup = bg),
-                driverPhone: _phoneCtrl.text,
-                suggestions: collectIceSuggestions(
-                  _mineTags,
-                  currentDriverPhone: _phoneCtrl.text,
-                ),
-                onChanged: () => setState(() {
-                  if (_error != null) _error = null;
                 }),
               ),
-              const SizedBox(height: 24),
-              Row(
-                children: [
-                  OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      side: BorderSide(color: theme.dividerColor),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 22,
-                        vertical: 13,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                    ),
-                    onPressed: () => setState(() => _step = 1),
-                    child: Text(
-                      'Back',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  const Spacer(),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
-                      elevation: 0,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 26,
-                        vertical: 14,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                    ),
-                    onPressed: _submitting ? null : _submit,
-                    child: Text(
-                      _submitting ? 'Saving...' : 'Generate Tag',
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ],
+            ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                children: _step == 0
+                    ? _buildStepOne(theme, primary, errColor)
+                    : _buildStepTwo(theme, primary, errColor),
               ),
-            ],
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _styledField({
+  List<Widget> _buildStepOne(
+    ThemeData theme,
+    Color primary,
+    Color errColor,
+  ) {
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Vehicle & Driver',
+              style: GoogleFonts.outfit(
+                fontSize: 21,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
+              ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: theme.dividerColor),
+            ),
+            child: Text(
+              'India · +91',
+              style: GoogleFonts.outfit(
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Plate number and driver phone for scan alerts.',
+        style: GoogleFonts.outfit(
+          fontSize: 13.5,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 14),
+        _errorBanner(errColor, _error!),
+      ],
+      const SizedBox(height: 18),
+      // Grouped required inputs card
+      Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: theme.dividerColor),
+        ),
+        child: Column(
+          children: [
+            _groupedInput(
+              theme: theme,
+              primary: primary,
+              controller: _vehicleNumberCtrl,
+              label: 'VEHICLE NUMBER *',
+              hint: 'KA01AB1234 or 22BH1234AA',
+              caps: TextCapitalization.characters,
+              isValid: _isPlateValid,
+              leading: Icon(
+                Icons.directions_car_outlined,
+                size: 19,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              onChanged: (_) => setState(() {
+                if (_error != null) _error = null;
+              }),
+            ),
+            Divider(
+              height: 1,
+              color: theme.dividerColor.withValues(alpha: 0.6),
+            ),
+            _groupedInput(
+              theme: theme,
+              primary: primary,
+              controller: _phoneCtrl,
+              label: 'DRIVER WHATSAPP / PHONE *',
+              hint: '98765 43210',
+              keyboardType: TextInputType.phone,
+              isValid: _isPhoneValid,
+              leading: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  '+91',
+                  style: GoogleFonts.outfit(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              onChanged: (_) => setState(() {
+                if (_error != null) _error = null;
+              }),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 22),
+      Text(
+        'NICKNAME (OPTIONAL)',
+        style: GoogleFonts.outfit(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.9,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: 8),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: _familyPresets.map((preset) {
+            final selected = _labelCtrl.text.trim() == preset;
+            return Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => setState(() {
+                  _labelCtrl.text = selected ? '' : preset;
+                }),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    color: selected
+                        ? primary
+                        : theme.colorScheme.onSurface.withValues(alpha: 0.05),
+                    border: Border.all(
+                      color: selected ? primary : theme.dividerColor,
+                    ),
+                  ),
+                  child: Text(
+                    preset,
+                    style: GoogleFonts.outfit(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: selected
+                          ? theme.colorScheme.onPrimary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+      ),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: theme.dividerColor),
+        ),
+        child: TextField(
+          controller: _labelCtrl,
+          onChanged: (_) => setState(() {}),
+          style: GoogleFonts.outfit(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+          ),
+          decoration: InputDecoration(
+            hintText: "e.g. White Swift or Dad's Brezza",
+            hintStyle: TextStyle(
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+            ),
+            isDense: true,
+            border: InputBorder.none,
+            contentPadding: EdgeInsets.zero,
+          ),
+        ),
+      ),
+      const SizedBox(height: 18),
+      // Collapsible optional preprinted sticker code
+      Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: theme.dividerColor),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            InkWell(
+              onTap: () => setState(() => _showClaimField = !_showClaimField),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 13,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.qr_code_2_rounded,
+                      size: 19,
+                      color: _claimCtrl.text.trim().isNotEmpty
+                          ? primary
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _claimCtrl.text.trim().isNotEmpty
+                            ? 'Sticker code: ${_claimCtrl.text.trim().toUpperCase()}'
+                            : 'Have a preprinted sticker code?',
+                        style: GoogleFonts.outfit(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: _claimCtrl.text.trim().isNotEmpty
+                              ? primary
+                              : theme.colorScheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    AnimatedRotation(
+                      turns: _showClaimField ? 0.5 : 0.0,
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 20,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _showClaimField
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+                      child: Column(
+                        children: [
+                          Divider(
+                            height: 1,
+                            color: theme.dividerColor.withValues(alpha: 0.55),
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _claimCtrl,
+                            textCapitalization: TextCapitalization.characters,
+                            onChanged: (_) => setState(() {}),
+                            style: GoogleFonts.outfit(
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.8,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'e.g. HM8492A',
+                              hintStyle: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.55),
+                                fontSize: 13.5,
+                                letterSpacing: 0,
+                              ),
+                              isDense: true,
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildStepTwo(
+    ThemeData theme,
+    Color primary,
+    Color errColor,
+  ) {
+    final normalizedPlate = _normalizeVehicleNumber(_vehicleNumberCtrl.text);
+    final label = _labelCtrl.text.trim();
+    final shieldActive = _hasPrivacyShield && _privacyMode;
+
+    return [
+      Text(
+        'Privacy & Emergency',
+        style: GoogleFonts.outfit(
+          fontSize: 21,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
+        ),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        'Control caller privacy and add an optional emergency contact.',
+        style: GoogleFonts.outfit(
+          fontSize: 13.5,
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      const SizedBox(height: 14),
+      // Compact summary strip for Step 1 values
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: theme.dividerColor.withValues(alpha: 0.7)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.directions_car_outlined, size: 17, color: primary),
+            const SizedBox(width: 9),
+            Expanded(
+              child: Text(
+                label.isNotEmpty ? '$normalizedPlate · $label' : normalizedPlate,
+                style: GoogleFonts.outfit(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                foregroundColor: primary,
+              ),
+              onPressed: () => setState(() {
+                _error = null;
+                _step = 0;
+              }),
+              child: Text(
+                'Edit',
+                style: GoogleFonts.outfit(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      if (_error != null) ...[
+        const SizedBox(height: 12),
+        _errorBanner(errColor, _error!),
+      ],
+      const SizedBox(height: 16),
+      // Privacy Shield card
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: shieldActive
+                ? primary.withValues(alpha: 0.45)
+                : theme.dividerColor,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: (shieldActive ? primary : theme.colorScheme.onSurface)
+                    .withValues(alpha: shieldActive ? 0.14 : 0.06),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(
+                Icons.shield_outlined,
+                size: 19,
+                color: shieldActive
+                    ? primary
+                    : theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Privacy Shield',
+                    style: GoogleFonts.outfit(
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    _hasPrivacyShield
+                        ? 'Hide driver number; use private alerts & masked calls'
+                        : 'Direct Mode — driver number visible on scan',
+                    style: GoogleFonts.outfit(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Switch.adaptive(
+              value: shieldActive,
+              activeTrackColor: primary,
+              onChanged: _hasPrivacyShield
+                  ? (v) => setState(() => _privacyMode = v)
+                  : null,
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      IceContactEditor(
+        showIce: _showIce,
+        onToggleShowIce: (v) => setState(() => _showIce = v),
+        nameController: _iceNameCtrl,
+        phoneController: _icePhoneCtrl,
+        bloodGroup: _iceBloodGroup,
+        onBloodGroupChanged: (bg) => setState(() => _iceBloodGroup = bg),
+        driverPhone: _phoneCtrl.text,
+        suggestions: collectIceSuggestions(
+          _mineTags,
+          currentDriverPhone: _phoneCtrl.text,
+        ),
+        onChanged: () => setState(() {
+          if (_error != null) _error = null;
+        }),
+      ),
+    ];
+  }
+
+  Widget _groupedInput({
     required ThemeData theme,
+    required Color primary,
     required TextEditingController controller,
     required String label,
     required String hint,
+    required Widget leading,
+    required bool isValid,
     TextCapitalization caps = TextCapitalization.none,
     TextInputType keyboardType = TextInputType.text,
     ValueChanged<String>? onChanged,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: theme.dividerColor),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
             style: GoogleFonts.outfit(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
               color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
-          const SizedBox(height: 4),
-          TextField(
-            controller: controller,
-            textCapitalization: caps,
-            keyboardType: keyboardType,
-            onChanged: onChanged,
-            style: GoogleFonts.outfit(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: TextStyle(
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
-                fontSize: 13.5,
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              leading,
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  textCapitalization: caps,
+                  keyboardType: keyboardType,
+                  onChanged: onChanged,
+                  style: GoogleFonts.outfit(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    hintStyle: TextStyle(
+                      color: theme.colorScheme.onSurfaceVariant
+                          .withValues(alpha: 0.50),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    isDense: true,
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
               ),
-              isDense: true,
-              border: InputBorder.none,
+              if (isValid) ...[
+                const SizedBox(width: 8),
+                Icon(Icons.check_circle_rounded, size: 18, color: primary),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _errorBanner(Color errColor, String message) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: errColor.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: errColor.withValues(alpha: 0.32)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.error_outline_rounded, size: 17, color: errColor),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: GoogleFonts.outfit(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+                color: errColor,
+              ),
             ),
           ),
         ],

@@ -950,190 +950,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                               }),
                             ],
 
-                            // Safe Caller ID Contact Card (save with logo + share with family/ICE)
-                            if (((_privacyPlan?['maskedCallerNumber']
-                                        as String?) ??
-                                    '')
-                                .isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              Builder(
-                                builder: (_) {
-                                  final callerNum =
-                                      (_privacyPlan?['maskedCallerNumber']
-                                              as String?)
-                                          ?.trim() ??
-                                      '';
-                                  final vcardUrl =
-                                      (_privacyPlan?['callerVcardUrl']
-                                              as String?) ??
-                                          'https://healing-milestones-api.onrender.com/api/tags-qr/caller-contact.vcf';
-                                  return Container(
-                                    padding: const EdgeInsets.all(13),
-                                    decoration: BoxDecoration(
-                                      color: sheetTheme.colorScheme.onSurface
-                                          .withValues(alpha: 0.04),
-                                      borderRadius: BorderRadius.circular(18),
-                                      border: Border.all(
-                                        color: primary.withValues(alpha: 0.3),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                              child: Image.asset(
-                                                'assets/logo.png',
-                                                width: 34,
-                                                height: 34,
-                                                fit: BoxFit.cover,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                    'SAFE CALLER NUMBER',
-                                                    style: GoogleFonts.outfit(
-                                                      fontSize: 9.5,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      letterSpacing: 0.8,
-                                                      color: sheetTheme
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
-                                                    ),
-                                                  ),
-                                                  Text(
-                                                    callerNum,
-                                                    style: GoogleFonts.outfit(
-                                                      fontSize: 14,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: primary,
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Copy number',
-                                              icon: const Icon(
-                                                Icons.copy_rounded,
-                                                size: 18,
-                                              ),
-                                              onPressed: () {
-                                                Clipboard.setData(
-                                                  ClipboardData(
-                                                    text: callerNum,
-                                                  ),
-                                                );
-                                                ScaffoldMessenger.of(context)
-                                                    .showSnackBar(
-                                                  const SnackBar(
-                                                    content: Text(
-                                                      'Healing Milestones number copied',
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          'Save with logo so masked vehicle & ICE calls show as Healing Milestones instead of spam.',
-                                          style: GoogleFonts.outfit(
-                                            fontSize: 11.5,
-                                            color: sheetTheme
-                                                .colorScheme.onSurfaceVariant,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 10),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: FilledButton.tonalIcon(
-                                                onPressed: () =>
-                                                    _saveCallerContactCard(
-                                                  vcardUrl,
-                                                ),
-                                                style: FilledButton.styleFrom(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                    vertical: 9,
-                                                    horizontal: 10,
-                                                  ),
-                                                  shape: RoundedRectangleBorder(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      20,
-                                                    ),
-                                                  ),
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.person_add_alt_1_rounded,
-                                                  size: 15,
-                                                ),
-                                                label: Text(
-                                                  'Save Contact',
-                                                  style: GoogleFonts.outfit(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Expanded(
-                                              child: OutlinedButton.icon(
-                                                onPressed: () =>
-                                                    _shareCallerContactCard(
-                                                  callerNumber: callerNum,
-                                                  vcardUrl: vcardUrl,
-                                                ),
-                                                style: OutlinedButton.styleFrom(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                    vertical: 9,
-                                                    horizontal: 10,
-                                                  ),
-                                                  shape: RoundedRectangleBorder(
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                      20,
-                                                    ),
-                                                  ),
-                                                ),
-                                                icon: const Icon(
-                                                  Icons.share_rounded,
-                                                  size: 15,
-                                                ),
-                                                label: Text(
-                                                  'Share Family',
-                                                  style: GoogleFonts.outfit(
-                                                    fontSize: 12,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-
                             const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.all(13),
@@ -2671,16 +2487,21 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                             Row(
                                               children: [
                                                 Expanded(
-                                                  child: FilledButton.tonalIcon(
+                                                  child: ElevatedButton.icon(
                                                     onPressed: () =>
                                                         _saveCallerContactCard(
                                                       vcardUrl,
                                                     ),
-                                                    style:
-                                                        FilledButton.styleFrom(
+                                                    style: ElevatedButton
+                                                        .styleFrom(
+                                                      backgroundColor: primary,
+                                                      foregroundColor: theme
+                                                          .colorScheme
+                                                          .onPrimary,
+                                                      elevation: 0,
                                                       padding: const EdgeInsets
                                                           .symmetric(
-                                                        vertical: 10,
+                                                        vertical: 11,
                                                         horizontal: 10,
                                                       ),
                                                       shape:
@@ -2715,9 +2536,16 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                     ),
                                                     style: OutlinedButton
                                                         .styleFrom(
+                                                      foregroundColor: theme
+                                                          .colorScheme
+                                                          .onSurface,
+                                                      side: BorderSide(
+                                                        color:
+                                                            theme.dividerColor,
+                                                      ),
                                                       padding: const EdgeInsets
                                                           .symmetric(
-                                                        vertical: 10,
+                                                        vertical: 11,
                                                         horizontal: 10,
                                                       ),
                                                       shape:
@@ -2727,9 +2555,10 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                                 .circular(22),
                                                       ),
                                                     ),
-                                                    icon: const Icon(
+                                                    icon: Icon(
                                                       Icons.share_rounded,
                                                       size: 16,
+                                                      color: primary,
                                                     ),
                                                     label: Text(
                                                       'Share Family',

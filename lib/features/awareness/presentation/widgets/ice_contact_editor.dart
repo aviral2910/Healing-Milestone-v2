@@ -144,34 +144,25 @@ class IceContactEditor extends StatelessWidget {
     final currentTail = normalizeIcePhoneTail(phoneController.text);
 
     return Container(
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            errColor.withValues(alpha: 0.10),
-            theme.colorScheme.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(22),
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: errColor.withValues(alpha: 0.30),
+          color: isConflict ? errColor : theme.dividerColor,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
                 width: 36,
                 height: 36,
                 decoration: BoxDecoration(
-                  color: errColor.withValues(alpha: 0.14),
+                  color: errColor.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: errColor.withValues(alpha: 0.28)),
                 ),
                 child: Icon(
                   Icons.medical_services_outlined,
@@ -187,16 +178,15 @@ class IceContactEditor extends StatelessWidget {
                     Text(
                       'Emergency (ICE) Contact',
                       style: GoogleFonts.outfit(
-                        fontSize: 15,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 1),
                     Text(
-                      'Add a family member or trusted contact to reach in an emergency — do not enter this vehicle driver\'s own contact number.',
-                      style: GoogleFonts.lora(
-                        fontSize: 11.5,
-                        height: 1.4,
+                      'Family or friend to reach — not the driver.',
+                      style: GoogleFonts.outfit(
+                        fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
@@ -205,226 +195,254 @@ class IceContactEditor extends StatelessWidget {
               ),
               Switch.adaptive(
                 value: showIce,
-                activeTrackColor: errColor,
+                activeTrackColor: primary,
                 onChanged: onToggleShowIce,
               ),
             ],
           ),
-          if (showIce) ...[
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Divider(
-                height: 1,
-                color: theme.dividerColor.withValues(alpha: 0.5),
-              ),
-            ),
-            if (suggestions.isNotEmpty) ...[
-              Text(
-                'QUICK-PICK FROM YOUR ACCOUNT',
-                style: GoogleFonts.outfit(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1.0,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  ...suggestions.map((s) {
-                    final selected = currentTail.isNotEmpty &&
-                        currentTail == normalizeIcePhoneTail(s.contactPhone);
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        nameController.text = s.contactName;
-                        phoneController.text = s.contactPhone;
-                        if (s.bloodGroup.isNotEmpty) {
-                          onBloodGroupChanged(s.bloodGroup);
-                        }
-                        onChanged();
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 11,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? primary.withValues(alpha: 0.16)
-                              : theme.colorScheme.onSurface
-                                  .withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: selected ? primary : theme.dividerColor,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              selected
-                                  ? Icons.check_circle_rounded
-                                  : (s.isOtherVehicle
-                                      ? Icons.directions_car_filled_outlined
-                                      : Icons.favorite_outline_rounded),
-                              size: 15,
-                              color: primary,
-                            ),
-                            const SizedBox(width: 7),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  s.badgeLabel,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                Text(
-                                  s.contactPhone,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 10.5,
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: showIce
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        child: Divider(
+                          height: 1,
+                          color: theme.dividerColor.withValues(alpha: 0.55),
                         ),
                       ),
-                    );
-                  }),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () {
-                      nameController.clear();
-                      phoneController.clear();
-                      onChanged();
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 11,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: theme.dividerColor),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.person_add_alt_1_outlined,
-                            size: 14,
+                      if (suggestions.isNotEmpty) ...[
+                        Text(
+                          'QUICK-PICK',
+                          style: GoogleFonts.outfit(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.9,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Another contact',
-                            style: GoogleFonts.outfit(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(height: 7),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              ...suggestions.map((s) {
+                                final selected = currentTail.isNotEmpty &&
+                                    currentTail ==
+                                        normalizeIcePhoneTail(s.contactPhone);
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(20),
+                                    onTap: () {
+                                      nameController.text = s.contactName;
+                                      phoneController.text = s.contactPhone;
+                                      if (s.bloodGroup.isNotEmpty) {
+                                        onBloodGroupChanged(s.bloodGroup);
+                                      }
+                                      onChanged();
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: selected
+                                            ? primary.withValues(alpha: 0.16)
+                                            : theme.colorScheme.onSurface
+                                                .withValues(alpha: 0.04),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: selected
+                                              ? primary
+                                              : theme.dividerColor,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            selected
+                                                ? Icons.check_circle_rounded
+                                                : (s.isOtherVehicle
+                                                    ? Icons
+                                                        .directions_car_filled_outlined
+                                                    : Icons
+                                                        .favorite_outline_rounded),
+                                            size: 14,
+                                            color: selected
+                                                ? primary
+                                                : theme.colorScheme
+                                                    .onSurfaceVariant,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            '${s.badgeLabel} · ${s.contactPhone}',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: selected
+                                                  ? primary
+                                                  : theme.colorScheme.onSurface,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () {
+                                  nameController.clear();
+                                  phoneController.clear();
+                                  onChanged();
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    border:
+                                        Border.all(color: theme.dividerColor),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.person_add_alt_1_outlined,
+                                        size: 14,
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Text(
+                                        'Another',
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+                      _fieldBox(
+                        theme: theme,
+                        label: 'CONTACT NAME',
+                        hint: 'e.g. Dad, Mom, Spouse',
+                        controller: nameController,
+                        onChanged: (_) => onChanged(),
+                      ),
+                      const SizedBox(height: 10),
+                      _fieldBox(
+                        theme: theme,
+                        label: 'EMERGENCY PHONE NUMBER',
+                        hint: '10-digit family number',
+                        controller: phoneController,
+                        keyboardType: TextInputType.phone,
+                        hasError: isConflict,
+                        onChanged: (_) => onChanged(),
+                      ),
+                      if (isConflict) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: errColor.withValues(alpha: 0.10),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: errColor.withValues(alpha: 0.35),
                             ),
                           ),
-                        ],
+                          child: Text(
+                            'This matches the vehicle driver\'s contact number. Please enter a different family member or friend\'s number for emergencies.',
+                            style: TextStyle(
+                              color: errColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Text(
+                        'DRIVER BLOOD GROUP (OPTIONAL)',
+                        style: GoogleFonts.outfit(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.9,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-            ],
-            _fieldBox(
-              theme: theme,
-              label: 'FAMILY / CONTACT NAME',
-              hint: 'e.g. Dad, Mom, Spouse',
-              controller: nameController,
-              onChanged: (_) => onChanged(),
-            ),
-            const SizedBox(height: 10),
-            _fieldBox(
-              theme: theme,
-              label: 'EMERGENCY PHONE NUMBER',
-              hint: '10-digit family number',
-              controller: phoneController,
-              keyboardType: TextInputType.phone,
-              hasError: isConflict,
-              onChanged: (_) => onChanged(),
-            ),
-            if (isConflict) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-                decoration: BoxDecoration(
-                  color: errColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: errColor.withValues(alpha: 0.4)),
-                ),
-                child: Text(
-                  'This matches the vehicle driver\'s contact number. Please enter a different family member or friend\'s number for emergencies.',
-                  style: TextStyle(
-                    color: errColor,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            Text(
-              'DRIVER BLOOD GROUP (OPTIONAL)',
-              style: GoogleFonts.outfit(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.0,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 7),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: kBloodGroups.map((bg) {
-                final active = bloodGroup.trim().toUpperCase() == bg;
-                return InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () => onBloodGroupChanged(active ? '' : bg),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: active
-                          ? errColor.withValues(alpha: 0.22)
-                          : theme.colorScheme.onSurface.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: active ? errColor : theme.dividerColor,
+                      const SizedBox(height: 7),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: kBloodGroups.map((bg) {
+                            final active =
+                                bloodGroup.trim().toUpperCase() == bg;
+                            return Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(16),
+                                onTap: () =>
+                                    onBloodGroupChanged(active ? '' : bg),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: active
+                                        ? primary.withValues(alpha: 0.16)
+                                        : theme.colorScheme.onSurface
+                                            .withValues(alpha: 0.04),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color:
+                                          active ? primary : theme.dividerColor,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    bg,
+                                    style: GoogleFonts.outfit(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: active
+                                          ? primary
+                                          : theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      bg,
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: active
-                            ? errColor
-                            : theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ],
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
         ],
       ),
     );
