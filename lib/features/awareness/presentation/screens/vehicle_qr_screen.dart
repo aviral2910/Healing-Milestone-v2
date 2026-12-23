@@ -687,8 +687,8 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                         Expanded(
                                           child: Text(
                                             isZero
-                                                ? '0 masked calls left. Manage on healingmilestones.in or switch to Direct Mode.'
-                                                : 'Low calls ($totalCalls left). Manage on healingmilestones.in.',
+                                                ? '0 masked calls left. Manage on healingmilestones.in/tag or switch to Direct Mode.'
+                                                : 'Low calls ($totalCalls left). Manage on healingmilestones.in/tag.',
                                             style: GoogleFonts.outfit(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
@@ -928,7 +928,7 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                       'Manage Privacy Shield, masked calls & slots on ',
                                                 ),
                                                 TextSpan(
-                                                  text: 'healingmilestones.in',
+                                                  text: 'healingmilestones.in/tag',
                                                   style: GoogleFonts.outfit(
                                                     fontWeight: FontWeight.w800,
                                                     color: primary,
@@ -936,7 +936,7 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                 ),
                                                 const TextSpan(
                                                   text:
-                                                      ' — syncs automatically.',
+                                                      ' (web) — syncs automatically.',
                                                 ),
                                               ]
                                             : [
@@ -945,14 +945,14 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                       'Hides your number & enables masked calls. Activate or manage on ',
                                                 ),
                                                 TextSpan(
-                                                  text: 'healingmilestones.in',
+                                                  text: 'healingmilestones.in/tag',
                                                   style: GoogleFonts.outfit(
                                                     fontWeight: FontWeight.w800,
                                                     color: primary,
                                                   ),
                                                 ),
                                                 const TextSpan(
-                                                  text: ', then tap Refresh.',
+                                                  text: ' (web), then tap Refresh.',
                                                 ),
                                               ],
                                       ),
@@ -2157,8 +2157,8 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                     Expanded(
                                       child: Text(
                                         isZero
-                                            ? '0 masked calls left. Manage on healingmilestones.in or switch to Direct Mode.'
-                                            : 'Low masked calls ($callsLeft left). Manage on healingmilestones.in.',
+                                            ? '0 masked calls left. Manage on healingmilestones.in/tag or switch to Direct Mode.'
+                                            : 'Low masked calls ($callsLeft left). Manage on healingmilestones.in/tag.',
                                         style: GoogleFonts.outfit(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
