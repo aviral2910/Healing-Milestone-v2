@@ -585,19 +585,19 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                                     .colorScheme.onSurface,
                                           ),
                                         ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          !isShieldActive
-                                              ? 'Direct calling mode'
-                                              : extraCalls > 0
-                                                  ? 'Included $includedCalls · Extra $extraCalls'
-                                                  : 'Driver & ICE relay calls',
-                                          style: GoogleFonts.lora(
-                                            fontSize: 11,
-                                            color: sheetTheme
-                                                .colorScheme.onSurfaceVariant,
+                                        if (isShieldActive &&
+                                            extraCalls > 0) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            'Included $includedCalls · Extra $extraCalls',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: sheetTheme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                   ),
@@ -636,11 +636,12 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                             fontWeight: FontWeight.w800,
                                           ),
                                         ),
-                                        const SizedBox(height: 3),
+                                        const SizedBox(height: 2),
                                         Text(
-                                          'Up to 2 QRs per vehicle',
-                                          style: GoogleFonts.lora(
+                                          '2 QRs / vehicle',
+                                          style: GoogleFonts.outfit(
                                             fontSize: 11,
+                                            fontWeight: FontWeight.w600,
                                             color: sheetTheme
                                                 .colorScheme.onSurfaceVariant,
                                           ),
@@ -661,36 +662,36 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                       ? sheetTheme.colorScheme.error
                                       : const Color(0xFFF59E0B);
                                   return Container(
-                                    padding: const EdgeInsets.all(12),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: alertColor.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(16),
+                                      borderRadius: BorderRadius.circular(14),
                                       border: Border.all(
                                         color:
                                             alertColor.withValues(alpha: 0.4),
                                       ),
                                     ),
                                     child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
                                       children: [
                                         Icon(
                                           isZero
                                               ? Icons.error_outline_rounded
                                               : Icons.warning_amber_rounded,
-                                          size: 18,
+                                          size: 17,
                                           color: alertColor,
                                         ),
-                                        const SizedBox(width: 9),
+                                        const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
                                             isZero
-                                                ? '0 masked calls remaining — masked driver & emergency (ICE) calls are paused. Scanners can still send Quick Alerts, or you can switch a vehicle to Direct Mode below.'
-                                                : 'Low masked calls ($totalCalls left${vehicleCount > 1 ? ' across $vehicleCount vehicles' : ''}). Keep at least 2 calls (or 1 per vehicle) so masked driver & ICE calls stay active.',
+                                                ? '0 masked calls left. Manage on healingmilestones.in or switch to Direct Mode.'
+                                                : 'Low calls ($totalCalls left). Manage on healingmilestones.in.',
                                             style: GoogleFonts.outfit(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w600,
-                                              height: 1.4,
                                               color: alertColor,
                                             ),
                                           ),
@@ -704,12 +705,12 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
 
                             // Vehicle-by-vehicle Shield controls
                             if (vehicles.isNotEmpty) ...[
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 16),
                               Row(
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      'VEHICLE PRIVACY CONTROLS',
+                                      'VEHICLES',
                                       style: GoogleFonts.outfit(
                                         fontSize: 10.5,
                                         fontWeight: FontWeight.w800,
@@ -831,10 +832,11 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                             ),
                                             Text(
                                               shieldOn
-                                                  ? 'Shield ON · Masked driver & ICE calls'
-                                                  : 'Direct Mode · Phone visible on scan',
-                                              style: GoogleFonts.lora(
+                                                  ? 'Shield ON · Masked calls'
+                                                  : 'Direct Mode',
+                                              style: GoogleFonts.outfit(
                                                 fontSize: 11,
+                                                fontWeight: FontWeight.w600,
                                                 color: sheetTheme.colorScheme
                                                     .onSurfaceVariant,
                                               ),
@@ -890,70 +892,69 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                               }),
                             ],
 
-                            // How Privacy Shield Works
-                            const SizedBox(height: 16),
-                            Text(
-                              'HOW PRIVACY SHIELD WORKS',
-                              style: GoogleFonts.outfit(
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.9,
-                                color: sheetTheme.colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            _shieldFeatureRow(
-                              theme: sheetTheme,
-                              icon: Icons.visibility_off_outlined,
-                              title: 'Hidden Phone Numbers',
-                              subtitle:
-                                  'Keeps your driver and emergency (ICE) numbers private on your QR scan page.',
-                            ),
-                            const SizedBox(height: 8),
-                            _shieldFeatureRow(
-                              theme: sheetTheme,
-                              icon: Icons.phone_in_talk_outlined,
-                              title: 'Masked Voice Calling',
-                              subtitle:
-                                  'Routes both driver and emergency (ICE) calls privately when Shield is ON and masked calls are available.',
-                            ),
-                            const SizedBox(height: 8),
-                            _shieldFeatureRow(
-                              theme: sheetTheme,
-                              icon: Icons.notifications_active_outlined,
-                              title: 'Instant Safety Alerts',
-                              subtitle:
-                                  'Push & WhatsApp alerts for parking, lights on, or emergencies always work.',
-                            ),
-
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 12),
                             Container(
                               padding: const EdgeInsets.all(13),
                               decoration: BoxDecoration(
                                 color: primary.withValues(alpha: 0.07),
                                 borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: primary.withValues(alpha: 0.22),
+                                  color: primary.withValues(alpha: 0.25),
                                 ),
                               ),
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Icon(
-                                    Icons.sync_rounded,
-                                    size: 16,
+                                    Icons.language_rounded,
+                                    size: 17,
                                     color: primary,
                                   ),
                                   const SizedBox(width: 9),
                                   Expanded(
-                                    child: Text(
-                                      isShieldActive
-                                          ? 'Privacy Shield status and masked call availability sync automatically with your Healing Milestones account.'
-                                          : 'Privacy Shield is not active on this account yet. Once active on your Healing Milestones account, it syncs automatically here.',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        height: 1.45,
+                                    child: Text.rich(
+                                      TextSpan(
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w500,
+                                          height: 1.45,
+                                          color: sheetTheme
+                                              .colorScheme.onSurface,
+                                        ),
+                                        children: isShieldActive
+                                            ? [
+                                                const TextSpan(
+                                                  text:
+                                                      'Manage Privacy Shield, masked calls & slots on ',
+                                                ),
+                                                TextSpan(
+                                                  text: 'healingmilestones.in',
+                                                  style: GoogleFonts.outfit(
+                                                    fontWeight: FontWeight.w800,
+                                                    color: primary,
+                                                  ),
+                                                ),
+                                                const TextSpan(
+                                                  text:
+                                                      ' — syncs automatically.',
+                                                ),
+                                              ]
+                                            : [
+                                                const TextSpan(
+                                                  text:
+                                                      'Hides your number & enables masked calls. Activate or manage on ',
+                                                ),
+                                                TextSpan(
+                                                  text: 'healingmilestones.in',
+                                                  style: GoogleFonts.outfit(
+                                                    fontWeight: FontWeight.w800,
+                                                    color: primary,
+                                                  ),
+                                                ),
+                                                const TextSpan(
+                                                  text: ', then tap Refresh.',
+                                                ),
+                                              ],
                                       ),
                                     ),
                                   ),
@@ -1019,52 +1020,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
           );
         },
       ),
-    );
-  }
-
-  Widget _shieldFeatureRow({
-    required ThemeData theme,
-    required IconData icon,
-    required String title,
-    required String subtitle,
-  }) {
-    final primary = theme.colorScheme.primary;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            color: primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 16, color: primary),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.outfit(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: GoogleFonts.lora(
-                  fontSize: 11.5,
-                  height: 1.4,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 
@@ -2202,8 +2157,8 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                     Expanded(
                                       child: Text(
                                         isZero
-                                            ? '0 masked calls left — masked driver & emergency (ICE) calls are paused. Scanners can still send Quick Alerts, or you can switch a vehicle to Direct Mode below.'
-                                            : 'Low masked calls ($callsLeft left${vehicleCount > 1 ? ' across $vehicleCount vehicles' : ''}). Keep at least 2 calls (or 1 per vehicle) so masked driver & ICE calls stay active.',
+                                            ? '0 masked calls left. Manage on healingmilestones.in or switch to Direct Mode.'
+                                            : 'Low masked calls ($callsLeft left). Manage on healingmilestones.in.',
                                         style: GoogleFonts.outfit(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
