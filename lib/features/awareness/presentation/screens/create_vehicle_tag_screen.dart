@@ -565,10 +565,10 @@ class _CreateVehicleTagScreenState
           ),
           decoration: InputDecoration(
             hintText: "e.g. White Swift or Dad's Brezza",
-            hintStyle: TextStyle(
-              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
+            hintStyle: GoogleFonts.outfit(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.34),
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
             ),
             isDense: true,
             border: InputBorder.none,
@@ -656,10 +656,11 @@ class _CreateVehicleTagScreenState
                             ),
                             decoration: InputDecoration(
                               hintText: 'e.g. HM8492A',
-                              hintStyle: TextStyle(
-                                color: theme.colorScheme.onSurfaceVariant
-                                    .withValues(alpha: 0.55),
-                                fontSize: 13.5,
+                              hintStyle: GoogleFonts.outfit(
+                                color: theme.colorScheme.onSurface
+                                    .withValues(alpha: 0.34),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
                                 letterSpacing: 0,
                               ),
                               isDense: true,
@@ -881,11 +882,11 @@ class _CreateVehicleTagScreenState
                   ),
                   decoration: InputDecoration(
                     hintText: hint,
-                    hintStyle: TextStyle(
-                      color: theme.colorScheme.onSurfaceVariant
-                          .withValues(alpha: 0.50),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
+                    hintStyle: GoogleFonts.outfit(
+                      color: theme.colorScheme.onSurface
+                          .withValues(alpha: 0.34),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w400,
                     ),
                     isDense: true,
                     border: InputBorder.none,

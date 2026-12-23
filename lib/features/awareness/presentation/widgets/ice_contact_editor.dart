@@ -489,6 +489,11 @@ class IceContactEditor extends StatelessWidget {
             ),
             decoration: InputDecoration(
               hintText: hint,
+              hintStyle: GoogleFonts.outfit(
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.34),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w400,
+              ),
               isDense: true,
               border: InputBorder.none,
               contentPadding: EdgeInsets.zero,
