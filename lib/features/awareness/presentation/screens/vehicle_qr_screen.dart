@@ -1,10 +1,15 @@
+import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api_client.dart';
 import 'create_vehicle_tag_screen.dart';
 import '../widgets/ice_contact_editor.dart';
@@ -368,6 +373,58 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
 
   void _showPrivacyShieldInfoSheet() {
     _openShieldManagerSheet();
+  }
+
+  Future<void> _saveCallerContactCard(String vcardUrl) async {
+    final uri = Uri.tryParse(vcardUrl);
+    if (uri == null) return;
+    final launched = await launchUrl(
+      uri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open contact card download.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _shareCallerContactCard({
+    required String callerNumber,
+    required String vcardUrl,
+  }) async {
+    final shareText =
+        'Save this Healing Milestones · Vehicle QR Safe Caller contact ($callerNumber) so masked vehicle & emergency (ICE) calls never look like spam.\n\nTap to save with logo: $vcardUrl';
+    try {
+      final resp = await ref.read(apiClientProvider).dio.get<List<int>>(
+            '/api/tags-qr/caller-contact.vcf',
+            options: Options(responseType: ResponseType.bytes),
+          );
+      final bytes = resp.data;
+      if (bytes != null && bytes.isNotEmpty) {
+        final dir = await getTemporaryDirectory();
+        final file = File('${dir.path}/HealingMilestones-VehicleQR.vcf');
+        await file.writeAsBytes(bytes, flush: true);
+        await SharePlus.instance.share(
+          ShareParams(
+            files: [XFile(file.path, mimeType: 'text/vcard')],
+            text: shareText,
+            subject: 'Healing Milestones · Vehicle QR Safe Caller',
+          ),
+        );
+        return;
+      }
+    } catch (_) {
+      // Fallback to sharing number + direct link
+    }
+    await SharePlus.instance.share(
+      ShareParams(
+        text: shareText,
+        subject: 'Healing Milestones · Vehicle QR Safe Caller',
+      ),
+    );
   }
 
   Future<void> _openShieldManagerSheet() async {
@@ -890,6 +947,190 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                   ),
                                 );
                               }),
+                            ],
+
+                            // Safe Caller ID Contact Card (save with logo + share with family/ICE)
+                            if (((_privacyPlan?['maskedCallerNumber']
+                                        as String?) ??
+                                    '')
+                                .isNotEmpty) ...[
+                              const SizedBox(height: 12),
+                              Builder(
+                                builder: (_) {
+                                  final callerNum =
+                                      (_privacyPlan?['maskedCallerNumber']
+                                              as String?)
+                                          ?.trim() ??
+                                      '';
+                                  final vcardUrl =
+                                      (_privacyPlan?['callerVcardUrl']
+                                              as String?) ??
+                                          'https://healing-milestones-api.onrender.com/api/tags-qr/caller-contact.vcf';
+                                  return Container(
+                                    padding: const EdgeInsets.all(13),
+                                    decoration: BoxDecoration(
+                                      color: sheetTheme.colorScheme.onSurface
+                                          .withValues(alpha: 0.04),
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: primary.withValues(alpha: 0.3),
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            ClipRRect(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              child: Image.asset(
+                                                'assets/logo.png',
+                                                width: 34,
+                                                height: 34,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    'SAFE CALLER NUMBER',
+                                                    style: GoogleFonts.outfit(
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      letterSpacing: 0.8,
+                                                      color: sheetTheme
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    callerNum,
+                                                    style: GoogleFonts.outfit(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: primary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Copy number',
+                                              icon: const Icon(
+                                                Icons.copy_rounded,
+                                                size: 18,
+                                              ),
+                                              onPressed: () {
+                                                Clipboard.setData(
+                                                  ClipboardData(
+                                                    text: callerNum,
+                                                  ),
+                                                );
+                                                ScaffoldMessenger.of(context)
+                                                    .showSnackBar(
+                                                  const SnackBar(
+                                                    content: Text(
+                                                      'Safe caller number copied',
+                                                    ),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          'Save with logo so masked vehicle & ICE calls never look like spam.',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 11.5,
+                                            color: sheetTheme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: FilledButton.tonalIcon(
+                                                onPressed: () =>
+                                                    _saveCallerContactCard(
+                                                  vcardUrl,
+                                                ),
+                                                style: FilledButton.styleFrom(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    vertical: 9,
+                                                    horizontal: 10,
+                                                  ),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      20,
+                                                    ),
+                                                  ),
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.person_add_alt_1_rounded,
+                                                  size: 15,
+                                                ),
+                                                label: Text(
+                                                  'Save Contact',
+                                                  style: GoogleFonts.outfit(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    _shareCallerContactCard(
+                                                  callerNumber: callerNum,
+                                                  vcardUrl: vcardUrl,
+                                                ),
+                                                style: OutlinedButton.styleFrom(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                    vertical: 9,
+                                                    horizontal: 10,
+                                                  ),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      20,
+                                                    ),
+                                                  ),
+                                                ),
+                                                icon: const Icon(
+                                                  Icons.share_rounded,
+                                                  size: 15,
+                                                ),
+                                                label: Text(
+                                                  'Share Family',
+                                                  style: GoogleFonts.outfit(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
                             ],
 
                             const SizedBox(height: 12),
