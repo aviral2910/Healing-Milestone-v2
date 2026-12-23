@@ -40,7 +40,7 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
   bool get _hasPrivacyShield => (_privacyPlan?['isActive'] as bool?) ?? false;
 
   String get _planDisplayName {
-    if (!_hasPrivacyShield) return 'Free Direct Mode';
+    if (!_hasPrivacyShield) return 'Direct Mode';
     switch (_privacyPlan?['planType']) {
       case 'privacy_pro':
         return 'Shield Ultra';
@@ -51,6 +51,73 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
       default:
         return 'Privacy Shield';
     }
+  }
+
+  bool _isCallActivity(Map<String, dynamic> alert) {
+    final reason = ((alert['reason'] ?? '') as String).toLowerCase();
+    if (reason == 'masked_call') return true;
+    final msg = ((alert['message'] ?? '') as String).toLowerCase();
+    return msg.contains('masked voice call') || msg.contains('masked call');
+  }
+
+  List<Map<String, dynamic>> _allActivityItems() {
+    final items = <Map<String, dynamic>>[];
+    for (final tag in _tags) {
+      final tagCode = (tag['tagCode'] ?? '') as String;
+      final vehicleNumber = (tag['vehicleNumber'] ?? '') as String;
+      final vehicleLabel = (tag['vehicleLabel'] ?? '') as String;
+      final alerts = (tag['alerts'] as List<dynamic>? ?? const []);
+      for (final raw in alerts) {
+        if (raw is! Map) continue;
+        final alert = Map<String, dynamic>.from(raw);
+        items.add({
+          ...alert,
+          'tagCode': tagCode,
+          'vehicleNumber': vehicleNumber,
+          'vehicleLabel': vehicleLabel,
+          'isCall': _isCallActivity(alert),
+        });
+      }
+    }
+    items.sort((a, b) {
+      final ta =
+          DateTime.tryParse((a['createdAt'] as String?) ?? '')?.millisecondsSinceEpoch ?? 0;
+      final tb =
+          DateTime.tryParse((b['createdAt'] as String?) ?? '')?.millisecondsSinceEpoch ?? 0;
+      return tb.compareTo(ta);
+    });
+    return items;
+  }
+
+  Map<String, List<Map<String, dynamic>>> _groupedAssignedVehicles() {
+    final assigned = _tags
+        .where(
+          (tag) =>
+              (tag['isAssigned'] as bool? ?? true) &&
+              ((tag['vehicleNumber'] ?? '') as String).isNotEmpty,
+        )
+        .toList();
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final t in assigned) {
+      final key =
+          ((t['vehicleNumber'] ?? t['tagCode'] ?? '') as String).trim().toUpperCase();
+      groups.putIfAbsent(key, () => []).add(t);
+    }
+    return groups;
+  }
+
+  String _formatActivityTimestamp(String? iso) {
+    if (iso == null || iso.isEmpty) return '';
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return '';
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final hour12 = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final min = dt.minute.toString().padLeft(2, '0');
+    final ampm = dt.hour >= 12 ? 'PM' : 'AM';
+    return '${dt.day} ${months[dt.month - 1]} · $hour12:$min $ampm';
   }
 
   @override
@@ -300,118 +367,1107 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
   }
 
   void _showPrivacyShieldInfoSheet() {
-    final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
-    showModalBottomSheet<void>(
+    _openShieldManagerSheet();
+  }
+
+  Future<void> _openShieldManagerSheet() async {
+    bool refreshing = false;
+    bool bulkSaving = false;
+
+    await showModalBottomSheet<void>(
       context: context,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 14, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.onSurface.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final sheetTheme = Theme.of(ctx);
+          final primary = sheetTheme.colorScheme.primary;
+          final isShieldActive = _hasPrivacyShield;
+          final totalCalls =
+              (_privacyPlan?['totalCallsRemaining'] as num?)?.toInt() ?? 0;
+          final includedCalls =
+              (_privacyPlan?['planCallsRemaining'] as num?)?.toInt() ?? 0;
+          final extraCalls =
+              (_privacyPlan?['bonusCallsRemaining'] as num?)?.toInt() ?? 0;
+          final usedSlots =
+              (_privacyPlan?['usedQrSlots'] as num?)?.toInt() ?? 0;
+          final maxSlots = (_privacyPlan?['maxQrSlots'] as num?)?.toInt() ?? 2;
+          final vehicles = _groupedAssignedVehicles();
+          final vehicleCount = vehicles.length;
+          final lowThreshold = vehicleCount > 2 ? vehicleCount : 2;
+          final isLowCalls = isShieldActive && totalCalls < lowThreshold;
+
+          Future<void> refreshInSheet() async {
+            if (refreshing) return;
+            setSheetState(() => refreshing = true);
+            await _loadTags(silent: true);
+            if (ctx.mounted) {
+              setSheetState(() => refreshing = false);
+            }
+          }
+
+          Future<void> setAllVehiclesShield(bool turnOn) async {
+            if (!isShieldActive || bulkSaving || vehicles.isEmpty) return;
+            final allCodes = vehicles.values
+                .expand((qrs) => qrs)
+                .map((q) => (q['tagCode'] ?? '') as String)
+                .where((c) => c.isNotEmpty)
+                .toList();
+            if (allCodes.isEmpty) return;
+            setSheetState(() => bulkSaving = true);
+            final future = _patchVehicleTags(allCodes, {'showPhone': !turnOn});
+            setSheetState(() {});
+            await future;
+            if (ctx.mounted) {
+              setSheetState(() => bulkSaving = false);
+            }
+          }
+
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.88,
+            ),
+            child: Material(
+              color: sheetTheme.colorScheme.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(32),
               ),
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: primary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(Icons.shield_outlined, color: primary, size: 22),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Privacy Shield',
-                      style: GoogleFonts.outfit(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
+              clipBehavior: Clip.antiAlias,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 16, 10),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 14),
+                            decoration: BoxDecoration(
+                              color: sheetTheme.colorScheme.onSurface
+                                  .withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 42,
+                                height: 42,
+                                decoration: BoxDecoration(
+                                  color: primary.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  isShieldActive
+                                      ? Icons.shield_rounded
+                                      : Icons.shield_outlined,
+                                  color: primary,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Privacy Shield & Calls',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.3,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 7,
+                                          height: 7,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: isShieldActive
+                                                ? const Color(0xFF22C55E)
+                                                : sheetTheme.colorScheme
+                                                    .onSurfaceVariant,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          isShieldActive
+                                              ? '$_planDisplayName · Active'
+                                              : 'Standard Direct Mode',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: isShieldActive
+                                                ? const Color(0xFF22C55E)
+                                                : sheetTheme.colorScheme
+                                                    .onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Refresh Status',
+                                onPressed: refreshing ? null : refreshInSheet,
+                                icon: refreshing
+                                    ? SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: primary,
+                                        ),
+                                      )
+                                    : const Icon(Icons.refresh_rounded),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    Divider(height: 1, color: sheetTheme.dividerColor),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // 2-card Usage Summary
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: sheetTheme.colorScheme.onSurface
+                                          .withValues(alpha: 0.04),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: isShieldActive
+                                            ? primary.withValues(alpha: 0.35)
+                                            : sheetTheme.dividerColor,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'MASKED CALLS',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.8,
+                                            color: sheetTheme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          isShieldActive
+                                              ? '$totalCalls left'
+                                              : 'Direct',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 21,
+                                            fontWeight: FontWeight.w800,
+                                            color: isShieldActive
+                                                ? primary
+                                                : sheetTheme
+                                                    .colorScheme.onSurface,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          !isShieldActive
+                                              ? 'Direct calling mode'
+                                              : extraCalls > 0
+                                                  ? 'Included $includedCalls · Extra $extraCalls'
+                                                  : 'Driver & ICE relay calls',
+                                          style: GoogleFonts.lora(
+                                            fontSize: 11,
+                                            color: sheetTheme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: sheetTheme.colorScheme.onSurface
+                                          .withValues(alpha: 0.04),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: sheetTheme.dividerColor,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'VEHICLE SLOTS',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.8,
+                                            color: sheetTheme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          '$usedSlots / $maxSlots',
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 21,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Up to 2 QRs per vehicle',
+                                          style: GoogleFonts.lora(
+                                            fontSize: 11,
+                                            color: sheetTheme
+                                                .colorScheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            if (isLowCalls) ...[
+                              const SizedBox(height: 12),
+                              Builder(
+                                builder: (_) {
+                                  final isZero = totalCalls == 0;
+                                  final alertColor = isZero
+                                      ? sheetTheme.colorScheme.error
+                                      : const Color(0xFFF59E0B);
+                                  return Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: alertColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color:
+                                            alertColor.withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Icon(
+                                          isZero
+                                              ? Icons.error_outline_rounded
+                                              : Icons.warning_amber_rounded,
+                                          size: 18,
+                                          color: alertColor,
+                                        ),
+                                        const SizedBox(width: 9),
+                                        Expanded(
+                                          child: Text(
+                                            isZero
+                                                ? '0 masked calls remaining — masked driver & emergency (ICE) calls are paused. Scanners can still send Quick Alerts, or you can switch a vehicle to Direct Mode below.'
+                                                : 'Low masked calls ($totalCalls left${vehicleCount > 1 ? ' across $vehicleCount vehicles' : ''}). Keep at least 2 calls (or 1 per vehicle) so masked driver & ICE calls stay active.',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              height: 1.4,
+                                              color: alertColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+
+                            // Vehicle-by-vehicle Shield controls
+                            if (vehicles.isNotEmpty) ...[
+                              const SizedBox(height: 18),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      'VEHICLE PRIVACY CONTROLS',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.9,
+                                        color: sheetTheme
+                                            .colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  if (isShieldActive && vehicles.length > 1) ...[
+                                    TextButton(
+                                      onPressed: bulkSaving
+                                          ? null
+                                          : () => setAllVehiclesShield(true),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                      ),
+                                      child: Text(
+                                        'All ON',
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                    TextButton(
+                                      onPressed: bulkSaving
+                                          ? null
+                                          : () => setAllVehiclesShield(false),
+                                      style: TextButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 4,
+                                        ),
+                                        minimumSize: Size.zero,
+                                        tapTargetSize:
+                                            MaterialTapTargetSize.shrinkWrap,
+                                        foregroundColor: sheetTheme
+                                            .colorScheme.onSurfaceVariant,
+                                      ),
+                                      child: Text(
+                                        'All OFF',
+                                        style: GoogleFonts.outfit(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              ...vehicles.entries.map((entry) {
+                                final qrs = entry.value;
+                                final first = qrs.first;
+                                final vNum =
+                                    (first['vehicleNumber'] ?? '') as String;
+                                final vLabel =
+                                    (first['vehicleLabel'] ?? '') as String;
+                                final showPhone =
+                                    (first['showPhone'] as bool?) ?? false;
+                                final shieldOn = isShieldActive && !showPhone;
+                                final codes = qrs
+                                    .map((q) => (q['tagCode'] ?? '') as String)
+                                    .where((c) => c.isNotEmpty)
+                                    .toList();
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: shieldOn
+                                        ? primary.withValues(alpha: 0.08)
+                                        : sheetTheme.colorScheme.onSurface
+                                            .withValues(alpha: 0.035),
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: shieldOn
+                                          ? primary.withValues(alpha: 0.35)
+                                          : sheetTheme.dividerColor,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        shieldOn
+                                            ? Icons.shield_outlined
+                                            : Icons.phone_outlined,
+                                        size: 18,
+                                        color: shieldOn
+                                            ? primary
+                                            : sheetTheme
+                                                .colorScheme.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              vLabel.isNotEmpty
+                                                  ? '$vNum · $vLabel'
+                                                  : vNum,
+                                              style: GoogleFonts.outfit(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            Text(
+                                              shieldOn
+                                                  ? 'Shield ON · Masked driver & ICE calls'
+                                                  : 'Direct Mode · Phone visible on scan',
+                                              style: GoogleFonts.lora(
+                                                fontSize: 11,
+                                                color: sheetTheme.colorScheme
+                                                    .onSurfaceVariant,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      if (isShieldActive)
+                                        Switch.adaptive(
+                                          value: !showPhone,
+                                          activeThumbColor: primary,
+                                          onChanged: bulkSaving
+                                              ? null
+                                              : (turnOn) async {
+                                                  final future =
+                                                      _patchVehicleTags(
+                                                    codes,
+                                                    {'showPhone': !turnOn},
+                                                  );
+                                                  setSheetState(() {});
+                                                  await future;
+                                                  if (ctx.mounted) {
+                                                    setSheetState(() {});
+                                                  }
+                                                },
+                                        )
+                                      else
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 9,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: sheetTheme
+                                                .colorScheme.onSurface
+                                                .withValues(alpha: 0.06),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Text(
+                                            'Direct',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: sheetTheme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                            ],
+
+                            // How Privacy Shield Works
+                            const SizedBox(height: 16),
+                            Text(
+                              'HOW PRIVACY SHIELD WORKS',
+                              style: GoogleFonts.outfit(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.9,
+                                color: sheetTheme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            _shieldFeatureRow(
+                              theme: sheetTheme,
+                              icon: Icons.visibility_off_outlined,
+                              title: 'Hidden Phone Numbers',
+                              subtitle:
+                                  'Keeps your driver and emergency (ICE) numbers private on your QR scan page.',
+                            ),
+                            const SizedBox(height: 8),
+                            _shieldFeatureRow(
+                              theme: sheetTheme,
+                              icon: Icons.phone_in_talk_outlined,
+                              title: 'Masked Voice Calling',
+                              subtitle:
+                                  'Routes both driver and emergency (ICE) calls privately when Shield is ON and masked calls are available.',
+                            ),
+                            const SizedBox(height: 8),
+                            _shieldFeatureRow(
+                              theme: sheetTheme,
+                              icon: Icons.notifications_active_outlined,
+                              title: 'Instant Safety Alerts',
+                              subtitle:
+                                  'Push & WhatsApp alerts for parking, lights on, or emergencies always work.',
+                            ),
+
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(13),
+                              decoration: BoxDecoration(
+                                color: primary.withValues(alpha: 0.07),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: primary.withValues(alpha: 0.22),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.sync_rounded,
+                                    size: 16,
+                                    color: primary,
+                                  ),
+                                  const SizedBox(width: 9),
+                                  Expanded(
+                                    child: Text(
+                                      isShieldActive
+                                          ? 'Privacy Shield status and masked call availability sync automatically with your Healing Milestones account.'
+                                          : 'Privacy Shield is not active on this account yet. Once active on your Healing Milestones account, it syncs automatically here.',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: sheetTheme.dividerColor),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: refreshing ? null : refreshInSheet,
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                              ),
+                              icon: const Icon(Icons.refresh_rounded, size: 17),
+                              label: Text(
+                                refreshing ? 'Syncing...' : 'Refresh Status',
+                                style: GoogleFonts.outfit(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => Navigator.of(ctx).pop(),
+                              style: FilledButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 13,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                              ),
+                              child: Text(
+                                'Done',
+                                style: GoogleFonts.outfit(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _shieldFeatureRow({
+    required ThemeData theme,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    final primary = theme.colorScheme.primary;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            color: primary.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 16, color: primary),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                'Privacy Shield keeps your phone number and emergency (ICE) contact hidden on your Vehicle QR scan page, enabling private alerts and masked voice calling.',
+                title,
+                style: GoogleFonts.outfit(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                subtitle,
                 style: GoogleFonts.lora(
-                  fontSize: 13.5,
-                  height: 1.5,
+                  fontSize: 11.5,
+                  height: 1.4,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: primary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: primary.withValues(alpha: 0.25)),
-                ),
-                child: Text(
-                  'Privacy Shield plans and call credits are managed on your Healing Milestones web account (healingmilestones.in/tag). Once active on your account, it syncs automatically here.',
-                  style: GoogleFonts.outfit(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        _loadTags(silent: true);
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                      child: const Text('Refresh Status'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.of(ctx).pop(),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
-                        ),
-                      ),
-                      child: const Text('Got it'),
-                    ),
-                  ),
-                ],
               ),
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Future<void> _openActivityHistorySheet({String initialFilter = 'all'}) async {
+    String filter = initialFilter;
+    final allItems = _allActivityItems();
+    final callCount = allItems.where((e) => e['isCall'] == true).length;
+    final alertCount = allItems.length - callCount;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final sheetTheme = Theme.of(ctx);
+          final primary = sheetTheme.colorScheme.primary;
+          final filtered = allItems.where((e) {
+            if (filter == 'calls') return e['isCall'] == true;
+            if (filter == 'alerts') return e['isCall'] != true;
+            return true;
+          }).toList();
+
+          Widget filterChip(String id, String label) {
+            final selected = filter == id;
+            return InkWell(
+              borderRadius: BorderRadius.circular(20),
+              onTap: () => setSheetState(() => filter = id),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? primary
+                      : sheetTheme.colorScheme.onSurface
+                          .withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: selected ? primary : sheetTheme.dividerColor,
+                  ),
+                ),
+                child: Text(
+                  label,
+                  style: GoogleFonts.outfit(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                    color: selected
+                        ? sheetTheme.colorScheme.onPrimary
+                        : sheetTheme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+            ),
+            child: Material(
+              color: sheetTheme.colorScheme.surface,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(32),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 40,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 14),
+                            decoration: BoxDecoration(
+                              color: sheetTheme.colorScheme.onSurface
+                                  .withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Container(
+                                width: 40,
+                                height: 40,
+                                decoration: BoxDecoration(
+                                  color: primary.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  Icons.history_rounded,
+                                  color: primary,
+                                  size: 21,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Calls & Safety Alerts',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: -0.3,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Masked calls and scan alerts across your vehicles',
+                                      style: GoogleFonts.lora(
+                                        fontSize: 11.5,
+                                        color: sheetTheme
+                                            .colorScheme.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.of(ctx).pop(),
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                filterChip('all', 'All (${allItems.length})'),
+                                filterChip(
+                                  'calls',
+                                  'Masked Calls ($callCount)',
+                                ),
+                                filterChip(
+                                  'alerts',
+                                  'Parking & Alerts ($alertCount)',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: sheetTheme.dividerColor),
+                    Flexible(
+                      child: filtered.isEmpty
+                          ? Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 24,
+                                vertical: 44,
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    filter == 'calls'
+                                        ? Icons.phone_in_talk_outlined
+                                        : Icons.notifications_none_rounded,
+                                    size: 38,
+                                    color: sheetTheme
+                                        .colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    filter == 'calls'
+                                        ? 'No masked calls yet'
+                                        : filter == 'alerts'
+                                            ? 'No parking or safety alerts yet'
+                                            : 'No call or alert history yet',
+                                    style: GoogleFonts.outfit(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Whenever someone scans your vehicle QR to place a masked call or send an alert, it will appear here.',
+                                    textAlign: TextAlign.center,
+                                    style: GoogleFonts.lora(
+                                      fontSize: 12.5,
+                                      color: sheetTheme
+                                          .colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            )
+                          : ListView.separated(
+                              padding:
+                                  const EdgeInsets.fromLTRB(20, 14, 20, 24),
+                              shrinkWrap: true,
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
+                              itemBuilder: (_, idx) {
+                                final item = filtered[idx];
+                                final isCall = item['isCall'] == true;
+                                final reason =
+                                    ((item['reason'] ?? '') as String)
+                                        .toLowerCase();
+                                final isEmergency = reason.contains('emerg') ||
+                                    reason.contains('accident');
+                                final accentColor = isCall
+                                    ? const Color(0xFF22C55E)
+                                    : isEmergency
+                                        ? sheetTheme.colorScheme.error
+                                        : primary;
+                                final title = (item['reasonLabel'] ??
+                                        item['reason'] ??
+                                        'Alert')
+                                    .toString();
+                                final msg = (item['message'] as String?)?.trim();
+                                final vNum =
+                                    (item['vehicleNumber'] as String?)?.trim() ??
+                                        '';
+                                final vLabel =
+                                    (item['vehicleLabel'] as String?)?.trim() ??
+                                        '';
+                                final tagCode =
+                                    (item['tagCode'] as String?)?.trim() ?? '';
+                                final when = _formatActivityTimestamp(
+                                  item['createdAt'] as String?,
+                                );
+                                final vehicleTitle = vNum.isNotEmpty
+                                    ? (vLabel.isNotEmpty
+                                        ? '$vNum · $vLabel'
+                                        : vNum)
+                                    : (vLabel.isNotEmpty ? vLabel : tagCode);
+
+                                return Container(
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: BoxDecoration(
+                                    color: sheetTheme.colorScheme.onSurface
+                                        .withValues(alpha: 0.035),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: sheetTheme.dividerColor,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        width: 36,
+                                        height: 36,
+                                        decoration: BoxDecoration(
+                                          color: accentColor.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                        child: Icon(
+                                          isCall
+                                              ? Icons.phone_in_talk_rounded
+                                              : isEmergency
+                                                  ? Icons.emergency_outlined
+                                                  : Icons
+                                                      .notifications_active_outlined,
+                                          size: 18,
+                                          color: accentColor,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    title,
+                                                    style: GoogleFonts.outfit(
+                                                      fontSize: 14,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (when.isNotEmpty) ...[
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    when,
+                                                    style: GoogleFonts.outfit(
+                                                      fontSize: 11,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: sheetTheme
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              children: [
+                                                if (vehicleTitle.isNotEmpty)
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 2.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: accentColor
+                                                          .withValues(
+                                                        alpha: 0.12,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        10,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      vehicleTitle,
+                                                      style: GoogleFonts.outfit(
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: accentColor,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                if (tagCode.isNotEmpty)
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: sheetTheme
+                                                          .colorScheme.onSurface
+                                                          .withValues(
+                                                        alpha: 0.06,
+                                                      ),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        10,
+                                                      ),
+                                                    ),
+                                                    child: Text(
+                                                      tagCode,
+                                                      style: GoogleFonts.outfit(
+                                                        fontSize: 10.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: sheetTheme
+                                                            .colorScheme
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            if (msg != null &&
+                                                msg.isNotEmpty) ...[
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                msg,
+                                                style: GoogleFonts.lora(
+                                                  fontSize: 12.5,
+                                                  height: 1.4,
+                                                  color: sheetTheme.colorScheme
+                                                      .onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -905,40 +1961,50 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                       children: [
                         Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: primary.withValues(alpha: 0.15),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: primary.withValues(alpha: 0.3),
-                                  width: 0.8,
+                            InkWell(
+                              borderRadius: BorderRadius.circular(20),
+                              onTap: _openShieldManagerSheet,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
                                 ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    _hasPrivacyShield
-                                        ? Icons.shield_outlined
-                                        : Icons.qr_code_2_rounded,
-                                    size: 13,
-                                    color: primary,
+                                decoration: BoxDecoration(
+                                  color: primary.withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: primary.withValues(alpha: 0.3),
+                                    width: 0.8,
                                   ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    _planDisplayName.toUpperCase(),
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      letterSpacing: 0.9,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _hasPrivacyShield
+                                          ? Icons.shield_outlined
+                                          : Icons.qr_code_2_rounded,
+                                      size: 13,
                                       color: primary,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      _planDisplayName.toUpperCase(),
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.9,
+                                        color: primary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 13,
+                                      color: primary,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                             const Spacer(),
@@ -996,83 +2062,94 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                         ),
                         if (_privacyPlan != null) ...[
                           const SizedBox(height: 16),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 12,
-                              horizontal: 8,
+                          Material(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.035,
                             ),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.035,
-                              ),
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
+                              side: BorderSide(
                                 color: theme.dividerColor.withValues(alpha: 0.7),
                               ),
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        'VEHICLE SLOTS',
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.9,
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${_privacyPlan?['usedQrSlots'] ?? 0} / ${_privacyPlan?['maxQrSlots'] ?? 2}',
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              onTap: _openShieldManagerSheet,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                  horizontal: 10,
                                 ),
-                                Container(
-                                  width: 1,
-                                  height: 26,
-                                  color: theme.dividerColor,
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Text(
-                                        _hasPrivacyShield
-                                            ? 'MASKED CALLS'
-                                            : 'CALL MODE',
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                          letterSpacing: 0.9,
-                                          color: theme
-                                              .colorScheme.onSurfaceVariant,
-                                        ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            'VEHICLE SLOTS',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 0.9,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            '${_privacyPlan?['usedQrSlots'] ?? 0} / ${_privacyPlan?['maxQrSlots'] ?? 2}',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        _hasPrivacyShield
-                                            ? '${_privacyPlan?['totalCallsRemaining'] ?? 0} left'
-                                            : 'Direct',
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w800,
-                                          color: _hasPrivacyShield
-                                              ? primary
-                                              : theme.colorScheme.onSurface,
-                                        ),
+                                    ),
+                                    Container(
+                                      width: 1,
+                                      height: 26,
+                                      color: theme.dividerColor,
+                                    ),
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            _hasPrivacyShield
+                                                ? 'MASKED CALLS'
+                                                : 'CALL MODE',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w700,
+                                              letterSpacing: 0.9,
+                                              color: theme
+                                                  .colorScheme.onSurfaceVariant,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            _hasPrivacyShield
+                                                ? '${_privacyPlan?['totalCallsRemaining'] ?? 0} left'
+                                                : 'Direct',
+                                            style: GoogleFonts.outfit(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w800,
+                                              color: _hasPrivacyShield
+                                                  ? primary
+                                                  : theme.colorScheme.onSurface,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                    Icon(
+                                      Icons.chevron_right_rounded,
+                                      size: 18,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ],
                                 ),
-                              ],
+                              ),
                             ),
                           ),
                           // Low Masked Calls Warning Banner (< 2 calls or < 1 per vehicle)
@@ -1125,7 +2202,7 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                     Expanded(
                                       child: Text(
                                         isZero
-                                            ? '0 masked calls left — masked driver & emergency (ICE) calls won\'t connect until you top up on healingmilestones.in/tag.'
+                                            ? '0 masked calls left — masked driver & emergency (ICE) calls are paused. Scanners can still send Quick Alerts, or you can switch a vehicle to Direct Mode below.'
                                             : 'Low masked calls ($callsLeft left${vehicleCount > 1 ? ' across $vehicleCount vehicles' : ''}). Keep at least 2 calls (or 1 per vehicle) so masked driver & ICE calls stay active.',
                                         style: GoogleFonts.outfit(
                                           fontSize: 12,
@@ -1164,6 +2241,83 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                               ),
                             ),
                           ),
+                        ),
+                        const SizedBox(height: 10),
+                        Builder(
+                          builder: (_) {
+                            final activityCount = _allActivityItems().length;
+                            return Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: _openShieldManagerSheet,
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor:
+                                          theme.colorScheme.onSurface,
+                                      side: BorderSide(
+                                        color: theme.dividerColor,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 11,
+                                        horizontal: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(24),
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      Icons.shield_outlined,
+                                      size: 16,
+                                      color: primary,
+                                    ),
+                                    label: Text(
+                                      'Shield & Calls',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () =>
+                                        _openActivityHistorySheet(),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor:
+                                          theme.colorScheme.onSurface,
+                                      side: BorderSide(
+                                        color: theme.dividerColor,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 11,
+                                        horizontal: 10,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(24),
+                                      ),
+                                    ),
+                                    icon: Icon(
+                                      Icons.history_rounded,
+                                      size: 16,
+                                      color: primary,
+                                    ),
+                                    label: Text(
+                                      activityCount > 0
+                                          ? 'Call Log ($activityCount)'
+                                          : 'Call & Alert Log',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ],
                     ),

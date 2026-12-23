@@ -1659,7 +1659,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                   ] else if (ice['hasContact'] == true) ...[
                     const SizedBox(height: 10),
                     Text(
-                      'Masked emergency call credits unavailable — use Quick Alert above.',
+                      'Masked emergency calling is currently unavailable — use Quick Alert above.',
                       style: GoogleFonts.lora(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,

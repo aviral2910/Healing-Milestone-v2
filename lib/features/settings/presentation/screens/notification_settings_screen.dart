@@ -397,7 +397,7 @@ class _NotificationSettingsScreenState
                   icon: Icons.directions_car_filled_rounded,
                   title: 'Vehicle QR & Safety Alerts',
                   subtitle:
-                      'Blocked parking, lights on, towing, emergency scans & low call credits',
+                      'Blocked parking, lights on, towing, emergency scans & low masked calls',
                   prefKey: 'vehicle_qr',
                   enabled: masterOn,
                   warningWhenOff:
