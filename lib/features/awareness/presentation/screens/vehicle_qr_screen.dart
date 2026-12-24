@@ -1481,6 +1481,23 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
   String _normalizeVehicleNumber(String raw) =>
       raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
 
+  String _formatIndianPlate(String raw) {
+    final clean = _normalizeVehicleNumber(raw);
+    final std =
+        RegExp(r'^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{4})$').firstMatch(clean);
+    if (std != null) {
+      return [std.group(1), std.group(2), std.group(3), std.group(4)]
+          .where((p) => p != null && p.isNotEmpty)
+          .join(' ');
+    }
+    final bh =
+        RegExp(r'^(\d{2})(BH)(\d{4})([A-Z]{1,2})$').firstMatch(clean);
+    if (bh != null) {
+      return '${bh.group(1)} ${bh.group(2)} ${bh.group(3)} ${bh.group(4)}';
+    }
+    return raw.trim();
+  }
+
   Future<void> _releaseTag(String code, String displayName) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -2390,7 +2407,22 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                             .toUpperCase();
                         groups.putIfAbsent(key, () => []).add(t);
                       }
-                      return groups.entries.map((entry) {
+                      final cardAccents = <Color>[
+                        primary,
+                        const Color(0xFF10B981),
+                        const Color(0xFF38BDF8),
+                        const Color(0xFFF59E0B),
+                      ];
+                      final isDark = theme.brightness == Brightness.dark;
+                      return groups.entries
+                          .toList()
+                          .asMap()
+                          .entries
+                          .map((indexedEntry) {
+                        final groupIdx = indexedEntry.key;
+                        final entry = indexedEntry.value;
+                        final accentColor =
+                            cardAccents[groupIdx % cardAccents.length];
                         final qrs = entry.value;
                         final tag = qrs.first;
                         final code = (tag['tagCode'] ?? '') as String;
@@ -2398,9 +2430,14 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                             (tag['vehicleNumber'] ?? '') as String;
                         final label = (tag['vehicleLabel'] ?? '') as String;
                         final phone = (tag['whatsappNumber'] ?? '') as String;
-                        final displayTitle = vehicleNumber.isNotEmpty
-                            ? vehicleNumber
-                            : (label.isNotEmpty ? label : code);
+                        final formattedPlate = vehicleNumber.isNotEmpty
+                            ? _formatIndianPlate(vehicleNumber)
+                            : '';
+                        final displayTitle = label.isNotEmpty
+                            ? label
+                            : (formattedPlate.isNotEmpty
+                                ? formattedPlate
+                                : code);
                         final isActive =
                             qrs.any((q) => (q['isActive'] as bool?) ?? true);
                         final dndActive =
@@ -2419,197 +2456,426 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                             .toList();
 
                         return Container(
-                          margin: const EdgeInsets.only(bottom: 16),
-                          padding: const EdgeInsets.all(18),
+                          margin: const EdgeInsets.only(bottom: 22),
                           decoration: BoxDecoration(
                             color: theme.colorScheme.surface,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: theme.dividerColor),
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: isDark ? 0.16 : 0.12,
+                              ),
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha: isDark ? 0.35 : 0.08,
+                                ),
+                                blurRadius: 18,
+                                offset: const Offset(0, 6),
+                              ),
+                            ],
                           ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Unified Vehicle Header
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Wrap(
-                                          spacing: 8,
-                                          runSpacing: 6,
-                                          crossAxisAlignment:
-                                              WrapCrossAlignment.center,
-                                          children: [
-                                            Text(
-                                              displayTitle,
-                                              style: GoogleFonts.outfit(
-                                                fontSize: 19,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: -0.3,
-                                              ),
-                                            ),
-                                            if (vehicleNumber.isNotEmpty &&
-                                                label.isNotEmpty)
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                  horizontal: 9,
-                                                  vertical: 3,
-                                                ),
-                                                decoration: BoxDecoration(
-                                                  color: primary.withValues(
-                                                    alpha: 0.14,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(20),
-                                                ),
-                                                child: Text(
-                                                  label,
-                                                  style: GoogleFonts.outfit(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w700,
-                                                    color: primary,
-                                                  ),
-                                                ),
-                                              ),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 3,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: theme
-                                                    .colorScheme.onSurface
-                                                    .withValues(alpha: 0.06),
-                                                borderRadius:
-                                                    BorderRadius.circular(20),
-                                              ),
-                                              child: Text(
-                                                '${qrs.length}/2 QRs',
-                                                style: GoogleFonts.outfit(
-                                                  fontSize: 10.5,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(23),
+                            child: Stack(
+                              children: [
+                                Positioned(
+                                  left: 0,
+                                  top: 0,
+                                  bottom: 0,
+                                  width: 4,
+                                  child: ColoredBox(color: accentColor),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      // Shaded Vehicle Header Band
+                                      Container(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          15,
+                                          16,
+                                          14,
                                         ),
-                                        if (phone.isNotEmpty) ...[
-                                          const SizedBox(height: 4),
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.phone_outlined,
-                                                size: 13,
-                                                color: theme.colorScheme
-                                                    .onSurfaceVariant,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.centerLeft,
+                                            end: Alignment.centerRight,
+                                            colors: [
+                                              accentColor.withValues(
+                                                alpha: isDark ? 0.14 : 0.10,
                                               ),
-                                              const SizedBox(width: 5),
-                                              Text(
-                                                phone,
-                                                style: GoogleFonts.outfit(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: theme.colorScheme
-                                                      .onSurfaceVariant,
-                                                ),
+                                              accentColor.withValues(
+                                                alpha: isDark ? 0.03 : 0.02,
                                               ),
+                                              Colors.transparent,
                                             ],
                                           ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (tag['showIce'] != true ||
-                                          ((tag['iceContactPhone'] as String?)
-                                                  ?.trim()
-                                                  .isEmpty ??
-                                              true)) ...[
-                                        OutlinedButton.icon(
-                                          onPressed: () => _openEditSheet(
-                                            tag,
-                                            focusIce: true,
-                                          ),
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor:
-                                                theme.colorScheme.error,
-                                            side: BorderSide(
-                                              color: theme.colorScheme.error
-                                                  .withValues(alpha: 0.45),
-                                            ),
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 10,
-                                              vertical: 7,
-                                            ),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(20),
-                                            ),
-                                          ),
-                                          icon: const Icon(
-                                            Icons.medical_services_outlined,
-                                            size: 13,
-                                          ),
-                                          label: Text(
-                                            '+ ICE',
-                                            style: GoogleFonts.outfit(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
+                                          border: Border(
+                                            bottom: BorderSide(
+                                              color: theme.dividerColor,
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 6),
-                                      ],
-                                      OutlinedButton.icon(
-                                        onPressed: () => _openEditSheet(tag),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor:
-                                              theme.colorScheme.onSurface,
-                                          side: BorderSide(
-                                            color: theme.dividerColor,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 7,
-                                          ),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(20),
-                                          ),
-                                        ),
-                                        icon: const Icon(
-                                          Icons.edit_outlined,
-                                          size: 14,
-                                        ),
-                                        label: Text(
-                                          'Edit',
-                                          style: GoogleFonts.outfit(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                          ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.center,
+                                              children: [
+                                                Container(
+                                                  width: 38,
+                                                  height: 38,
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        accentColor.withValues(
+                                                      alpha: 0.15,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      12,
+                                                    ),
+                                                    border: Border.all(
+                                                      color: accentColor
+                                                          .withValues(
+                                                        alpha: 0.35,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  child: Icon(
+                                                    Icons
+                                                        .directions_car_filled_rounded,
+                                                    size: 19,
+                                                    color: accentColor,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 11),
+                                                Expanded(
+                                                  child: Wrap(
+                                                    spacing: 7,
+                                                    runSpacing: 4,
+                                                    crossAxisAlignment:
+                                                        WrapCrossAlignment
+                                                            .center,
+                                                    children: [
+                                                      Text(
+                                                        displayTitle,
+                                                        style:
+                                                            GoogleFonts.outfit(
+                                                          fontSize: 18,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                          letterSpacing: -0.3,
+                                                        ),
+                                                      ),
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 2.5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurface
+                                                              .withValues(
+                                                            alpha: 0.07,
+                                                          ),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(20),
+                                                        ),
+                                                        child: Text(
+                                                          '${qrs.length}/2 QRs',
+                                                          style: GoogleFonts
+                                                              .outfit(
+                                                            fontSize: 10.5,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: theme
+                                                                .colorScheme
+                                                                .onSurfaceVariant,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    if (tag['showIce'] !=
+                                                            true ||
+                                                        ((tag['iceContactPhone']
+                                                                    as String?)
+                                                                ?.trim()
+                                                                .isEmpty ??
+                                                            true)) ...[
+                                                      OutlinedButton.icon(
+                                                        onPressed: () =>
+                                                            _openEditSheet(
+                                                          tag,
+                                                          focusIce: true,
+                                                        ),
+                                                        style: OutlinedButton
+                                                            .styleFrom(
+                                                          foregroundColor: theme
+                                                              .colorScheme
+                                                              .error,
+                                                          side: BorderSide(
+                                                            color: theme
+                                                                .colorScheme
+                                                                .error
+                                                                .withValues(
+                                                              alpha: 0.45,
+                                                            ),
+                                                          ),
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .symmetric(
+                                                            horizontal: 9,
+                                                            vertical: 6,
+                                                          ),
+                                                          minimumSize:
+                                                              Size.zero,
+                                                          tapTargetSize:
+                                                              MaterialTapTargetSize
+                                                                  .shrinkWrap,
+                                                          shape:
+                                                              RoundedRectangleBorder(
+                                                            borderRadius:
+                                                                BorderRadius
+                                                                    .circular(
+                                                              20,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        icon: const Icon(
+                                                          Icons
+                                                              .medical_services_outlined,
+                                                          size: 13,
+                                                        ),
+                                                        label: Text(
+                                                          '+ ICE',
+                                                          style: GoogleFonts
+                                                              .outfit(
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                    ],
+                                                    OutlinedButton.icon(
+                                                      onPressed: () =>
+                                                          _openEditSheet(tag),
+                                                      style: OutlinedButton
+                                                          .styleFrom(
+                                                        foregroundColor: theme
+                                                            .colorScheme
+                                                            .onSurface,
+                                                        side: BorderSide(
+                                                          color: theme
+                                                              .dividerColor,
+                                                        ),
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 11,
+                                                          vertical: 6,
+                                                        ),
+                                                        minimumSize: Size.zero,
+                                                        tapTargetSize:
+                                                            MaterialTapTargetSize
+                                                                .shrinkWrap,
+                                                        shape:
+                                                            RoundedRectangleBorder(
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(20),
+                                                        ),
+                                                      ),
+                                                      icon: const Icon(
+                                                        Icons.edit_outlined,
+                                                        size: 13.5,
+                                                      ),
+                                                      label: Text(
+                                                        'Edit',
+                                                        style:
+                                                            GoogleFonts.outfit(
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ],
+                                            ),
+                                            if (formattedPlate.isNotEmpty ||
+                                                phone.isNotEmpty) ...[
+                                              const SizedBox(height: 10),
+                                              Wrap(
+                                                spacing: 10,
+                                                runSpacing: 6,
+                                                crossAxisAlignment:
+                                                    WrapCrossAlignment.center,
+                                                children: [
+                                                  if (formattedPlate.isNotEmpty)
+                                                    Container(
+                                                      decoration: BoxDecoration(
+                                                        color: isDark
+                                                            ? const Color(
+                                                                0xFF09090B,
+                                                              )
+                                                            : theme.colorScheme
+                                                                .surface,
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(7),
+                                                        border: Border.all(
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurface
+                                                              .withValues(
+                                                            alpha: 0.22,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      child: ClipRRect(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(6),
+                                                        child: Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 3.5,
+                                                              ),
+                                                              decoration:
+                                                                  BoxDecoration(
+                                                                color: const Color(
+                                                                  0xFF0EA5E9,
+                                                                ).withValues(
+                                                                  alpha: isDark
+                                                                      ? 0.22
+                                                                      : 0.14,
+                                                                ),
+                                                                border: Border(
+                                                                  right:
+                                                                      BorderSide(
+                                                                    color: theme
+                                                                        .colorScheme
+                                                                        .onSurface
+                                                                        .withValues(
+                                                                      alpha:
+                                                                          0.16,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ),
+                                                              child: Text(
+                                                                'IND',
+                                                                style: GoogleFonts
+                                                                    .outfit(
+                                                                  fontSize: 8.5,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w900,
+                                                                  letterSpacing:
+                                                                      0.4,
+                                                                  color: isDark
+                                                                      ? const Color(
+                                                                          0xFF7DD3FC,
+                                                                        )
+                                                                      : const Color(
+                                                                          0xFF0369A1,
+                                                                        ),
+                                                                ),
+                                                              ),
+                                                            ),
+                                                            Padding(
+                                                              padding:
+                                                                  const EdgeInsets
+                                                                      .symmetric(
+                                                                horizontal: 8,
+                                                                vertical: 2.5,
+                                                              ),
+                                                              child: Text(
+                                                                formattedPlate,
+                                                                style: GoogleFonts
+                                                                    .outfit(
+                                                                  fontSize: 12,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w900,
+                                                                  letterSpacing:
+                                                                      1.0,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  if (phone.isNotEmpty)
+                                                    Row(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      children: [
+                                                        Icon(
+                                                          Icons.phone_outlined,
+                                                          size: 13,
+                                                          color: theme
+                                                              .colorScheme
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        Text(
+                                                          phone,
+                                                          style: GoogleFonts
+                                                              .outfit(
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                            color: theme
+                                                                .colorScheme
+                                                                .onSurfaceVariant,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                ],
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
+                                      // Card Body
+                                      Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
                               // Stacked QR tiles for this vehicle (1 or 2 QRs)
                               Column(
                                 children: List.generate(qrs.length, (idx) {
@@ -3017,7 +3283,14 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                   },
                                 ),
                               ],
-                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       }).toList();
