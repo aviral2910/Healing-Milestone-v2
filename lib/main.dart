@@ -182,15 +182,16 @@ class HealingMilestonesApp extends ConsumerWidget {
     return DevicePreview(
       enabled: !kReleaseMode && isDevicePreview,
       builder: (context) => MaterialApp.router(
+        // ignore: deprecated_member_use
+        useInheritedMediaQuery: true,
         scaffoldMessengerKey: rootScaffoldMessengerKey,
         title: 'Healing Milestones',
         theme: baseTheme,
         routerConfig: router,
         debugShowCheckedModeBanner: false,
-                locale: DevicePreview.locale(context),
+        locale: DevicePreview.locale(context),
         builder: (context, child) {
           final widget = DevicePreview.appBuilder(context, child);
-          final data = MediaQuery.of(context);
           Widget appContent = widget;
 
           if (accessibilityState.isGreyscaleMode) {
