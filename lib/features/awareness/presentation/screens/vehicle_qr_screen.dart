@@ -3426,6 +3426,34 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                 color: active ? activeColor : theme.colorScheme.onSurface,
               ),
             ),
+            const SizedBox(width: 7),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              width: 28,
+              height: 16,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: active
+                    ? activeColor
+                    : theme.colorScheme.onSurface.withValues(alpha: 0.24),
+              ),
+              child: AnimatedAlign(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                alignment:
+                    active ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  width: 12,
+                  height: 12,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
