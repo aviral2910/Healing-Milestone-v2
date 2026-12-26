@@ -1594,7 +1594,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
         TextEditingController(text: (tag['vehicleLabel'] ?? '') as String);
     final phoneCtrl =
         TextEditingController(text: (tag['whatsappNumber'] ?? '') as String);
-    String iceBloodGroup = (tag['iceBloodGroup'] ?? '') as String;
     final iceNameCtrl =
         TextEditingController(text: (tag['iceContactName'] ?? '') as String);
     final icePhoneCtrl =
@@ -1748,9 +1747,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                       onToggleShowIce: (v) => setSheetState(() => showIce = v),
                       nameController: iceNameCtrl,
                       phoneController: icePhoneCtrl,
-                      bloodGroup: iceBloodGroup,
-                      onBloodGroupChanged: (bg) =>
-                          setSheetState(() => iceBloodGroup = bg),
                       driverPhone: phoneCtrl.text,
                       suggestions: collectIceSuggestions(
                         _tags,
@@ -1819,7 +1815,6 @@ class _VehicleQrScreenState extends ConsumerState<VehicleQrScreen> {
                                       'whatsappNumber': phoneCtrl.text.trim(),
                                       'showPhone': !privacyMode,
                                       'showIce': showIce,
-                                      'iceBloodGroup': iceBloodGroup.trim(),
                                       'iceContactName': iceNameCtrl.text.trim(),
                                       'iceContactPhone':
                                           icePhoneCtrl.text.trim(),

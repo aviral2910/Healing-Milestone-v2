@@ -1599,15 +1599,6 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  if ((ice['bloodGroup'] as String?)?.isNotEmpty == true)
-                    Text(
-                      'Blood Group: ${ice['bloodGroup']}',
-                      style: GoogleFonts.outfit(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                   if (ice['maskedCallAvailable'] == true) ...[
                     const SizedBox(height: 12),
                     SizedBox(

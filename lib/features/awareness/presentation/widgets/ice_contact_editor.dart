@@ -7,7 +7,6 @@ class IceContactSuggestion {
   final String badgeLabel;
   final String contactName;
   final String contactPhone;
-  final String bloodGroup;
 
   const IceContactSuggestion({
     required this.key,
@@ -15,20 +14,8 @@ class IceContactSuggestion {
     required this.badgeLabel,
     required this.contactName,
     required this.contactPhone,
-    required this.bloodGroup,
   });
 }
-
-const List<String> kBloodGroups = [
-  'A+',
-  'A-',
-  'B+',
-  'B-',
-  'O+',
-  'O-',
-  'AB+',
-  'AB-',
-];
 
 String normalizeIcePhoneTail(String? raw) {
   final digits = (raw ?? '').replaceAll(RegExp(r'\D'), '');
@@ -77,7 +64,6 @@ List<IceContactSuggestion> collectIceSuggestions(
         badgeLabel: src.isNotEmpty ? 'Saved ICE ($src)' : 'Saved ICE',
         contactName: name.isNotEmpty ? name : 'Family Contact',
         contactPhone: phone,
-        bloodGroup: (item['iceBloodGroup'] ?? '').toString().trim(),
       ),
     );
   }
@@ -103,7 +89,6 @@ List<IceContactSuggestion> collectIceSuggestions(
         badgeLabel: label,
         contactName: label,
         contactPhone: phone,
-        bloodGroup: '',
       ),
     );
   }
@@ -116,8 +101,6 @@ class IceContactEditor extends StatelessWidget {
   final ValueChanged<bool> onToggleShowIce;
   final TextEditingController nameController;
   final TextEditingController phoneController;
-  final String bloodGroup;
-  final ValueChanged<String> onBloodGroupChanged;
   final String driverPhone;
   final List<IceContactSuggestion> suggestions;
   final VoidCallback onChanged;
@@ -128,8 +111,6 @@ class IceContactEditor extends StatelessWidget {
     required this.onToggleShowIce,
     required this.nameController,
     required this.phoneController,
-    required this.bloodGroup,
-    required this.onBloodGroupChanged,
     required this.driverPhone,
     required this.suggestions,
     required this.onChanged,
@@ -241,9 +222,6 @@ class IceContactEditor extends StatelessWidget {
                                     onTap: () {
                                       nameController.text = s.contactName;
                                       phoneController.text = s.contactPhone;
-                                      if (s.bloodGroup.isNotEmpty) {
-                                        onBloodGroupChanged(s.bloodGroup);
-                                      }
                                       onChanged();
                                     },
                                     child: Container(
@@ -382,61 +360,6 @@ class IceContactEditor extends StatelessWidget {
                           ),
                         ),
                       ],
-                      const SizedBox(height: 12),
-                      Text(
-                        'DRIVER BLOOD GROUP (OPTIONAL)',
-                        style: GoogleFonts.outfit(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.9,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 7),
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: kBloodGroups.map((bg) {
-                            final active =
-                                bloodGroup.trim().toUpperCase() == bg;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(16),
-                                onTap: () =>
-                                    onBloodGroupChanged(active ? '' : bg),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: active
-                                        ? primary.withValues(alpha: 0.16)
-                                        : theme.colorScheme.onSurface
-                                            .withValues(alpha: 0.04),
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                      color:
-                                          active ? primary : theme.dividerColor,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    bg,
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: active
-                                          ? primary
-                                          : theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                      ),
                     ],
                   )
                 : const SizedBox.shrink(),

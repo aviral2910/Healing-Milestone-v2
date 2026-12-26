@@ -24,7 +24,6 @@ class _CreateVehicleTagScreenState
   String _callerVcardUrl = kDefaultCallerVcardUrl;
   bool _showIce = true;
   bool _showClaimField = false;
-  String _iceBloodGroup = '';
   List<dynamic> _mineTags = [];
   String? _error;
 
@@ -155,8 +154,6 @@ class _CreateVehicleTagScreenState
         'whatsappNumber': _phoneCtrl.text.trim(),
         'showPhone': !(_hasPrivacyShield && _privacyMode),
         'showIce': _showIce,
-        if (_iceBloodGroup.trim().isNotEmpty)
-          'iceBloodGroup': _iceBloodGroup.trim(),
         if (_iceNameCtrl.text.trim().isNotEmpty)
           'iceContactName': _iceNameCtrl.text.trim(),
         if (_icePhoneCtrl.text.trim().isNotEmpty)
@@ -852,8 +849,6 @@ class _CreateVehicleTagScreenState
         onToggleShowIce: (v) => setState(() => _showIce = v),
         nameController: _iceNameCtrl,
         phoneController: _icePhoneCtrl,
-        bloodGroup: _iceBloodGroup,
-        onBloodGroupChanged: (bg) => setState(() => _iceBloodGroup = bg),
         driverPhone: _phoneCtrl.text,
         suggestions: collectIceSuggestions(
           _mineTags,
