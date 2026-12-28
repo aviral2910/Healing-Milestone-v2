@@ -2,6 +2,17 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
+import 'package:healing_milestones/core/theme/app_theme.dart';
+
+LinearGradient _emblemGradient(BuildContext context) {
+  final base = AppTheme.primaryGradient(context);
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: base.colors,
+    stops: base.stops,
+  );
+}
 
 // ==========================================
 // 1. Interactive Wrapper / Trigger Widget
@@ -258,6 +269,7 @@ class _AscensionOverlayScreenState extends State<AscensionOverlayScreen>
 class HealingMilestonesAnimatedLogoMark extends StatelessWidget {
   final double size;
   final Color color;
+  final Gradient? gradient;
   final Color textColor;
   final double dot1Progress;
   final double dot2Progress;
@@ -270,6 +282,7 @@ class HealingMilestonesAnimatedLogoMark extends StatelessWidget {
     Key? key,
     required this.size,
     required this.color,
+    this.gradient,
     required this.textColor,
     required this.dot1Progress,
     required this.dot2Progress,
@@ -281,6 +294,7 @@ class HealingMilestonesAnimatedLogoMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveGradient = gradient ?? _emblemGradient(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
@@ -291,6 +305,7 @@ class HealingMilestonesAnimatedLogoMark extends StatelessWidget {
           child: CustomPaint(
             painter: _AscensionLogoPainter(
               logoColor: color,
+              logoGradient: effectiveGradient,
               dot1Progress: dot1Progress,
               dot2Progress: dot2Progress,
               sweepProgress: sweepProgress,
@@ -307,6 +322,7 @@ class HealingMilestonesAnimatedLogoMark extends StatelessWidget {
 
 class _AscensionLogoPainter extends CustomPainter {
   final Color logoColor;
+  final Gradient? logoGradient;
   final double dot1Progress;
   final double dot2Progress;
   final double sweepProgress;
@@ -316,6 +332,7 @@ class _AscensionLogoPainter extends CustomPainter {
 
   _AscensionLogoPainter({
     required this.logoColor,
+    this.logoGradient,
     required this.dot1Progress,
     required this.dot2Progress,
     required this.sweepProgress,
@@ -431,8 +448,13 @@ class _AscensionLogoPainter extends CustomPainter {
     final Path solidShape =
         Path.combine(PathOperation.union, topPieceOnly, newBottomRight);
 
+    final Shader? emblemShader = logoGradient?.createShader(
+      const Rect.fromLTWH(0, 0, 95, 100),
+    );
+
     final Paint fillPaint = Paint()
       ..color = logoColor
+      ..shader = emblemShader
       ..style = PaintingStyle.fill;
 
     // 1. Stage 1 & 2: Dot to Square (Bottom Right)
@@ -475,6 +497,7 @@ class _AscensionLogoPainter extends CustomPainter {
 
       final Paint srcInPaint = Paint()
         ..color = logoColor
+        ..shader = emblemShader
         ..style = PaintingStyle.fill;
 
       // Extract piece1 by subtracting piece2 (the bottom right square) from solidShape
@@ -537,7 +560,8 @@ class _AscensionLogoPainter extends CustomPainter {
       oldDelegate.bottomLeavesProgress != bottomLeavesProgress ||
       oldDelegate.topLeafProgress != topLeafProgress ||
       oldDelegate.leafAnimationValue != leafAnimationValue ||
-      oldDelegate.logoColor != logoColor;
+      oldDelegate.logoColor != logoColor ||
+      oldDelegate.logoGradient != logoGradient;
 }
 
 // ==========================================
@@ -564,6 +588,8 @@ class HealingMilestonesStaticLogoWidget extends StatelessWidget {
 
     final Color effectiveLogoColor =
         logoColor ?? Theme.of(context).primaryColor;
+    final Gradient? effectiveLogoGradient =
+        logoColor == null ? _emblemGradient(context) : null;
     final Color effectiveTextColor =
         textColor ?? Theme.of(context).colorScheme.onSurface;
 
@@ -575,7 +601,11 @@ class HealingMilestonesStaticLogoWidget extends StatelessWidget {
           width: logoSize,
           height: logoSize,
           child: CustomPaint(
-            painter: _LogoMarkPainter(effectiveLogoColor, 1.0),
+            painter: _LogoMarkPainter(
+              effectiveLogoColor,
+              1.0,
+              logoGradient: effectiveLogoGradient,
+            ),
           ),
         ),
         if (showText) ...[
@@ -619,8 +649,9 @@ class HealingMilestonesStaticLogoWidget extends StatelessWidget {
 class _LogoMarkPainter extends CustomPainter {
   final Color logoColor;
   final double animationValue;
+  final Gradient? logoGradient;
 
-  _LogoMarkPainter(this.logoColor, this.animationValue);
+  _LogoMarkPainter(this.logoColor, this.animationValue, {this.logoGradient});
 
   Path _buildLeaf(Offset center, double size, double rotation, double scale) {
     final Path path = Path();
@@ -655,6 +686,11 @@ class _LogoMarkPainter extends CustomPainter {
     final Paint paint = Paint()
       ..color = logoColor
       ..style = PaintingStyle.fill;
+    if (logoGradient != null) {
+      paint.shader = logoGradient!.createShader(
+        const Rect.fromLTWH(0, 0, 95, 100),
+      );
+    }
 
     final RRect hullRRect = RRect.fromLTRBAndCorners(
       0,
@@ -744,5 +780,6 @@ class _LogoMarkPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _LogoMarkPainter oldDelegate) =>
       oldDelegate.logoColor != logoColor ||
+      oldDelegate.logoGradient != logoGradient ||
       oldDelegate.animationValue != animationValue;
 }
