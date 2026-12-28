@@ -155,8 +155,14 @@ enum ProfessionalTag {
   @JsonValue('announcement') announcement;
 
   static ProfessionalTag? fromString(String? value) {
-    if (value == null) return null;
-    return ProfessionalTag.values.firstWhere((e) => e.name == value || e.toString().split('.').last == value, orElse: () => ProfessionalTag.healthTip);
+    if (value == null || value.isEmpty) return null;
+    final normalized = value.trim().toLowerCase();
+    for (final tag in ProfessionalTag.values) {
+      if (tag.apiValue == normalized || tag.name.toLowerCase() == normalized) {
+        return tag;
+      }
+    }
+    return ProfessionalTag.healthTip;
   }
 
   String get apiValue {
@@ -167,6 +173,17 @@ enum ProfessionalTag {
       case ProfessionalTag.caseStudy: return 'case_study';
       case ProfessionalTag.findings: return 'findings';
       case ProfessionalTag.announcement: return 'announcement';
+    }
+  }
+
+  String get displayName {
+    switch (this) {
+      case ProfessionalTag.healthTip: return 'Health Tip';
+      case ProfessionalTag.protocol: return 'Protocol';
+      case ProfessionalTag.research: return 'Research';
+      case ProfessionalTag.caseStudy: return 'Case Study';
+      case ProfessionalTag.findings: return 'Findings';
+      case ProfessionalTag.announcement: return 'Announcement';
     }
   }
 }
@@ -370,7 +387,7 @@ class JourneyMilestoneModel {
       'journey_id': journeyId,
       'timeline_position': timelinePosition.name,
       'emotion_status': emotionStatus?.name,
-      'professional_tag': professionalTag?.name,
+      'professional_tag': professionalTag?.apiValue,
       'content': content,
       'is_reopening': isReopening,
       'is_closure': isClosure,

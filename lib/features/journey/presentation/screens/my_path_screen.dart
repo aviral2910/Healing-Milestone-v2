@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../../core/models/user_model.dart';
 import '../../../../core/widgets/shared_headers.dart';
 import '../../../../main.dart';
 import '../../../../shared/widgets/app_gradient_fab.dart';
@@ -655,10 +656,20 @@ class MyPathScreen extends ConsumerWidget {
         onPressed: () {
           LogMilestoneOverlay.show(context);
         },
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Check In',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        icon: Icon(
+          user?.role == UserRole.organization
+              ? Icons.campaign_rounded
+              : user?.role == UserRole.healthcareProfessional
+              ? Icons.edit_note_rounded
+              : Icons.add_rounded,
+        ),
+        label: Text(
+          user?.role == UserRole.organization
+              ? 'Post Update'
+              : user?.role == UserRole.healthcareProfessional
+              ? 'Share Update'
+              : 'Check In',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
       ),
     );

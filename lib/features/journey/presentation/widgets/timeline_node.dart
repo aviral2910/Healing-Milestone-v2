@@ -315,9 +315,9 @@ class TimelineNode extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    (milestone.professionalTag?.name ??
-                            milestone.emotionStatus?.name ??
-                            "UPDATE")
+                    (milestone.professionalTag?.displayName ??
+                            milestone.emotionStatus?.displayName ??
+                            "Update")
                         .toUpperCase(),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: emotionColor,

@@ -14,6 +14,7 @@ import '../widgets/timeline_node.dart';
 import '../widgets/log_milestone_overlay.dart';
 import '../widgets/complete_journey_overlay.dart';
 import '../widgets/reopen_journey_overlay.dart';
+import '../widgets/visibility_picker_sheet.dart';
 import 'package:healing_milestones/shared/widgets/app_gradient_fab.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
@@ -48,82 +49,44 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
   }
 
   IconData _getVisibilityIcon(MilestoneVisibility? vis) {
-    switch (vis) {
-      case MilestoneVisibility.public: return Icons.public;
-      case MilestoneVisibility.private: return Icons.lock_outline;
-      case MilestoneVisibility.anonymous: return Icons.masks;
-      default: return Icons.public;
-    }
-  }
-  
-  String _getVisibilityText(MilestoneVisibility vis) {
-    switch (vis) {
-      case MilestoneVisibility.public: return 'Public';
-      case MilestoneVisibility.private: return 'Private';
-      case MilestoneVisibility.anonymous: return 'Anonymous';
-    }
+    return visibilityIcon(vis ?? MilestoneVisibility.public);
   }
 
-  void _showVisibilityBottomSheet() {
-    final theme = Theme.of(context);
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (bottomSheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24.0),
-                  child: Row(
-                    children: [
-                      Icon(Icons.visibility_rounded, color: theme.colorScheme.primary),
-                      const SizedBox(width: 12),
-                      Text('Journey Visibility', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                for (final vis in MilestoneVisibility.values)
-                  ListTile(
-                    leading: Icon(_getVisibilityIcon(vis)),
-                    title: Text(_getVisibilityText(vis)),
-                    trailing: _currentVisibility == vis
-                        ? Icon(Icons.check_circle, color: theme.colorScheme.primary)
-                        : null,
-                    onTap: () async {
-                      Navigator.pop(bottomSheetContext);
-                      if (_currentVisibility != vis) {
-                        setState(() { _isUpdatingVisibility = true; });
-                        try {
-                          await ref.read(journeyRepositoryProvider).updateJourneyVisibility(widget.journeyId, vis);
-                          if (mounted) {
-                            setState(() { _currentVisibility = vis; });
-                            ref.invalidate(userJourneysProvider);
-                            ref.invalidate(myJourneysProvider);
-                          }
-                        } catch (e) {
-                          if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to update visibility')));
-                          }
-                        } finally {
-                          if (mounted) {
-                            setState(() { _isUpdatingVisibility = false; });
-                          }
-                        }
-                      }
-                    },
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+  Future<void> _showVisibilityBottomSheet() async {
+    final vis = await showVisibilityPickerSheet(
+      context,
+      current: _currentVisibility ?? MilestoneVisibility.public,
+      isJourney: true,
     );
+    if (vis != null && _currentVisibility != vis) {
+      setState(() {
+        _isUpdatingVisibility = true;
+      });
+      try {
+        await ref
+            .read(journeyRepositoryProvider)
+            .updateJourneyVisibility(widget.journeyId, vis);
+        if (mounted) {
+          setState(() {
+            _currentVisibility = vis;
+          });
+          ref.invalidate(userJourneysProvider);
+          ref.invalidate(myJourneysProvider);
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Failed to update visibility')),
+          );
+        }
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isUpdatingVisibility = false;
+          });
+        }
+      }
+    }
   }
 
   @override

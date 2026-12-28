@@ -239,10 +239,12 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
         widget.milestone.authorRole == 'healthcareProfessional' ||
         (widget.milestone.authorRole?.toLowerCase().contains('organi') ??
             false);
+    final hasProfessionalTag =
+        isDoctor && widget.milestone.professionalTag != null;
 
     // Map emotion to color for the tiny badge
     Color emotionColor;
-    if (isDoctor) {
+    if (hasProfessionalTag) {
       emotionColor = theme.colorScheme.primary;
     } else {
       emotionColor = widget.milestone.emotionStatus?.category.color ?? Colors.grey;
@@ -531,26 +533,25 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: isDoctor
+                            color: hasProfessionalTag
                                 ? theme.colorScheme.primary
                                 : emotionColor.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(6),
-                            border: isDoctor
+                            border: hasProfessionalTag
                                 ? null
                                 : Border.all(
                                     color: emotionColor.withValues(alpha: 0.2),
                                   ),
                           ),
                           child: Text(
-                            (isDoctor &&
-                                    widget.milestone.professionalTag != null)
-                                ? widget.milestone.professionalTag!.name
+                            hasProfessionalTag
+                                ? widget.milestone.professionalTag!.displayName
                                       .toUpperCase()
-                                : (widget.milestone.emotionStatus?.name
+                                : (widget.milestone.emotionStatus?.displayName
                                           .toUpperCase() ??
                                       "UPDATE"),
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: isDoctor
+                              color: hasProfessionalTag
                                   ? theme.colorScheme.onPrimary
                                   : emotionColor,
                               fontSize:
