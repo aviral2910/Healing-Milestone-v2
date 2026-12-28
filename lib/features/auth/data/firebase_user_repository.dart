@@ -191,4 +191,13 @@ class FirebaseUserRepository implements UserRepository {
   Future<List<UserModel>> getFollowing(String uid, {int skip = 0, int limit = 20}) async {
     return []; // Not implemented for legacy firebase
   }
+
+  @override
+  void clearUserCache(String uid) {}
+
+  @override
+  Future<Map<String, dynamic>?> waterGratitudeTree() async => null;
+
+  @override
+  Future<Map<String, dynamic>?> getGratitudeTreeHistory({int days = 90}) async => null;
 }

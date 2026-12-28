@@ -191,4 +191,41 @@ class ApiUserRepository implements UserRepository {
       return [];
     }
   }
+
+  @override
+  void clearUserCache(String uid) {
+    _userCache.remove(uid);
+    _userCacheTime.remove(uid);
+  }
+
+  @override
+  Future<Map<String, dynamic>?> waterGratitudeTree() async {
+    try {
+      final response = await _dio.post('/api/users/me/water-tree');
+      if (response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+      return null;
+    } catch (e) {
+      print('Error watering gratitude tree: $e');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getGratitudeTreeHistory({int days = 90}) async {
+    try {
+      final response = await _dio.get(
+        '/api/users/me/tree-history',
+        queryParameters: {'days': days},
+      );
+      if (response.data is Map) {
+        return Map<String, dynamic>.from(response.data as Map);
+      }
+      return null;
+    } catch (e) {
+      print('Error fetching gratitude tree history: $e');
+      return null;
+    }
+  }
 }

@@ -32,6 +32,76 @@ class UatMode extends Notifier<bool> {
   }
 }
 final uatModeProvider = NotifierProvider<UatMode, bool>(UatMode.new);
+
+class UatGratitudeScoreNotifier extends Notifier<int?> {
+  @override
+  int? build() => null;
+
+  @override
+  set state(int? value) {
+    super.state = kReleaseMode ? null : value?.clamp(0, 100);
+  }
+}
+final uatGratitudeScoreProvider =
+    NotifierProvider<UatGratitudeScoreNotifier, int?>(
+      UatGratitudeScoreNotifier.new,
+    );
+
+class UatGratitudeReplayNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void trigger() {
+    if (!kReleaseMode) {
+      state = state + 1;
+    }
+  }
+}
+final uatGratitudeReplayProvider =
+    NotifierProvider<UatGratitudeReplayNotifier, int>(
+      UatGratitudeReplayNotifier.new,
+    );
+
+class UatTreeHydrationNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  @override
+  set state(String? value) {
+    super.state = kReleaseMode ? null : value;
+  }
+}
+final uatTreeHydrationProvider =
+    NotifierProvider<UatTreeHydrationNotifier, String?>(
+      UatTreeHydrationNotifier.new,
+    );
+
+class TreeWaterTriggerNotifier extends Notifier<int> {
+  @override
+  int build() => 0;
+
+  void trigger() {
+    state = state + 1;
+  }
+}
+final treeWaterTriggerProvider =
+    NotifierProvider<TreeWaterTriggerNotifier, int>(
+      TreeWaterTriggerNotifier.new,
+    );
+
+class SelectedTreeDateNotifier extends Notifier<String?> {
+  @override
+  String? build() => null; // null == Today (live tree)
+
+  @override
+  set state(String? value) {
+    super.state = value;
+  }
+}
+final selectedTreeDateProvider =
+    NotifierProvider<SelectedTreeDateNotifier, String?>(
+      SelectedTreeDateNotifier.new,
+    );
 class DevicePreviewNotifier extends Notifier<bool> {
   @override
   bool build() => false;

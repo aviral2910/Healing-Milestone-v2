@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/journey_models.dart';
 import '../../../auth/data/auth_provider.dart';
 import '../../../../core/models/user_model.dart';
+import '../../../../main.dart';
 import '../../data/providers/journey_providers.dart';
+import '../widgets/tree_history_strip.dart';
 import '../../data/providers/paginated_journey_milestones_provider.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 import '../../../posts/data/story_providers.dart';
@@ -894,7 +896,15 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
 
                                           // Generally invalidate the public feed too
                                           ref.invalidate(recommendedMilestonesProvider);
-      ref.invalidate(followingMilestonesProvider);
+                                          ref.invalidate(followingMilestonesProvider);
+
+                                          // Grow & water the Gratitude Tree live after a new check-in
+                                          if (!isEditing) {
+                                            ref.read(selectedTreeDateProvider.notifier).state = null;
+                                            ref.read(treeWaterTriggerProvider.notifier).trigger();
+                                            ref.read(authProvider.notifier).refreshUser();
+                                            ref.invalidate(treeHistoryProvider);
+                                          }
 
                                           if (context.mounted) {
                                             Navigator.of(context).pop();

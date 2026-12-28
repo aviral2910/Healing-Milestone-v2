@@ -35,6 +35,9 @@ class UserModel {
   final bool appliedForVerification;
   final String status; // 'active', 'suspended', 'banned'
   final int gratitudeScore;
+  final String hydrationStatus; // 'fresh', 'thirsty', 'dry'
+  final bool wateredToday;
+  final int daysSinceWatered;
   final List<String> interests;
 
   UserModel({
@@ -63,6 +66,9 @@ class UserModel {
     this.appliedForVerification = false,
     this.status = 'active',
     this.gratitudeScore = 20,
+    this.hydrationStatus = 'fresh',
+    this.wateredToday = false,
+    this.daysSinceWatered = 0,
     this.interests = const [],
   });
 
@@ -92,6 +98,9 @@ class UserModel {
     bool? appliedForVerification,
     String? status,
     int? gratitudeScore,
+    String? hydrationStatus,
+    bool? wateredToday,
+    int? daysSinceWatered,
     List<String>? interests,
   }) {
     return UserModel(
@@ -120,6 +129,9 @@ class UserModel {
       appliedForVerification: appliedForVerification ?? this.appliedForVerification,
       status: status ?? this.status,
       gratitudeScore: gratitudeScore ?? this.gratitudeScore,
+      hydrationStatus: hydrationStatus ?? this.hydrationStatus,
+      wateredToday: wateredToday ?? this.wateredToday,
+      daysSinceWatered: daysSinceWatered ?? this.daysSinceWatered,
       interests: interests ?? this.interests,
     );
   }
@@ -151,6 +163,9 @@ class UserModel {
       'appliedForVerification': appliedForVerification,
       'status': status,
       'gratitudeScore': gratitudeScore,
+      'hydrationStatus': hydrationStatus,
+      'wateredToday': wateredToday,
+      'daysSinceWatered': daysSinceWatered,
       'interests': interests,
     };
   }
@@ -185,6 +200,9 @@ class UserModel {
       appliedForVerification: map['appliedForVerification'] ?? map['applied_for_verification'] ?? false,
       status: map['status'] ?? 'active',
       gratitudeScore: map['gratitudeScore'] ?? map['gratitude_score'] ?? 20,
+      hydrationStatus: map['hydrationStatus'] ?? map['hydration_status'] ?? 'fresh',
+      wateredToday: map['wateredToday'] ?? map['watered_today'] ?? false,
+      daysSinceWatered: (map['daysSinceWatered'] ?? map['days_since_watered'])?.toInt() ?? 0,
       interests: List<String>.from(map['interests'] ?? []),
     );
   }

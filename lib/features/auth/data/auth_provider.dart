@@ -361,6 +361,7 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
     if (currentUser == null) return;
 
     try {
+      _userRepository.clearUserCache(currentUser.uid);
       final userModel = await _userRepository.getUserData(currentUser.uid);
       if (userModel != null && currentState != null) {
         state = AsyncData((state.value ?? const AuthState()).copyWith(userModel: userModel));
@@ -368,6 +369,25 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
     } catch (e) {
       print('Error refreshing user: $e');
     }
+  }
+
+  Future<Map<String, dynamic>?> waterGratitudeTree() async {
+    final currentState = state.value;
+    final currentUser = currentState?.userModel;
+    if (currentUser == null) return null;
+
+    final result = await _userRepository.waterGratitudeTree();
+    if (result != null) {
+      final updatedUser = currentUser.copyWith(
+        gratitudeScore: (result['gratitudeScore'] as num?)?.toInt() ?? currentUser.gratitudeScore,
+        hydrationStatus: result['hydrationStatus'] as String? ?? 'fresh',
+        wateredToday: result['wateredToday'] as bool? ?? true,
+        daysSinceWatered: (result['daysSinceWatered'] as num?)?.toInt() ?? 0,
+      );
+      _userRepository.clearUserCache(currentUser.userId);
+      state = AsyncData((state.value ?? const AuthState()).copyWith(userModel: updatedUser));
+    }
+    return result;
   }
 
   Future<void> toggleFollow(String targetUserId) async {

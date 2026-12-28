@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/widgets/shared_headers.dart';
+import '../../../../main.dart';
 import '../../../../shared/widgets/app_loader.dart';
+import '../../../auth/data/auth_provider.dart';
 import '../../../medical_vault/data/models/medical_vault_models.dart';
 import '../../../medical_vault/presentation/providers/medical_vault_providers.dart';
 import '../../data/models/journey_models.dart';
@@ -15,6 +18,7 @@ import '../widgets/gratitude_tree.dart';
 import '../widgets/log_milestone_overlay.dart';
 import '../widgets/time_capsule_card.dart';
 import '../widgets/timeline_node.dart';
+import '../widgets/tree_history_strip.dart';
 import 'all_checkins_screen.dart';
 import 'journey_detail_screen.dart';
 
@@ -108,12 +112,119 @@ class MyPathScreen extends ConsumerWidget {
     return 'Active • $dateStr';
   }
 
+  String _pastStateLabel(GratitudeTreeStage stage, TreeHydration hydration) {
+    if (hydration == TreeHydration.dry) return 'Dried out';
+    if (hydration == TreeHydration.thirsty) return 'Felt thirsty';
+    switch (stage) {
+      case GratitudeTreeStage.seed:
+        return 'Seed';
+      case GratitudeTreeStage.sapling:
+        return 'Sapling';
+      case GratitudeTreeStage.youngTree:
+        return 'Young Tree';
+      case GratitudeTreeStage.lushTree:
+        return 'Lush Tree';
+      case GratitudeTreeStage.blossoming:
+        return 'Budding';
+      case GratitudeTreeStage.fullBloom:
+        return 'Full Bloom';
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primary = theme.colorScheme.primary;
     final journeysAsync = ref.watch(myJourneysProvider);
+    final isUatMode = ref.watch(uatModeProvider);
+    final uatScore = isUatMode ? ref.watch(uatGratitudeScoreProvider) : null;
+    final uatHydrationRaw =
+        isUatMode ? ref.watch(uatTreeHydrationProvider) : null;
+    final replayTrigger =
+        isUatMode ? ref.watch(uatGratitudeReplayProvider) : 0;
+    final waterTrigger = ref.watch(treeWaterTriggerProvider);
+
+    final user = ref.watch(currentUserProvider);
+    final realScore = user?.gratitudeScore ?? 20;
+    final realHydration = TreeHydration.fromString(user?.hydrationStatus);
+    final realWateredToday = user?.wateredToday ?? false;
+
+    final todayScore = uatScore ?? realScore;
+    final todayHydration = uatHydrationRaw != null
+        ? TreeHydration.fromString(uatHydrationRaw)
+        : realHydration;
+    final isUatOverridden = uatScore != null || uatHydrationRaw != null;
+    final todayWatered = uatHydrationRaw != null
+        ? todayHydration == TreeHydration.fresh
+        : realWateredToday;
+
+    // 30-day date-wise history strip (realistic 30-day demo timeline in UAT, real backend logs in Live)
+    final List<TreeDaySnapshot> historyItems = isUatMode
+        ? buildUatDemoTreeHistory(
+            todayScore: todayScore,
+            todayHydration: todayHydration,
+            todayWatered: todayWatered,
+          )
+        : ref
+              .watch(treeHistoryProvider)
+              .maybeWhen(
+                data: (items) {
+                  if (items.isEmpty) {
+                    return buildLocalFallbackTreeHistory(
+                      todayScore: todayScore,
+                      todayHydration: todayHydration,
+                      todayWatered: todayWatered,
+                    );
+                  }
+                  // Keep Today tile synced immediately with live score/watering state
+                  return items.map((item) {
+                    if (!item.isToday) return item;
+                    return TreeDaySnapshot(
+                      isoDate: item.isoDate,
+                      date: item.date,
+                      score: todayScore,
+                      hydration: todayHydration,
+                      watered: todayWatered,
+                      isToday: true,
+                      hasData: true,
+                    );
+                  }).toList();
+                },
+                orElse: () => buildLocalFallbackTreeHistory(
+                  todayScore: todayScore,
+                  todayHydration: todayHydration,
+                  todayWatered: todayWatered,
+                ),
+              );
+
+    final selectedDateIso = ref.watch(selectedTreeDateProvider);
+    final TreeDaySnapshot selectedSnapshot = selectedDateIso == null
+        ? historyItems.last
+        : historyItems.firstWhere(
+            (d) => d.isoDate == selectedDateIso && d.hasData,
+            orElse: () => historyItems.last,
+          );
+    final bool isViewingPast = !selectedSnapshot.isToday;
+    final int displayedScore = isViewingPast
+        ? (selectedSnapshot.score ?? todayScore)
+        : todayScore;
+    final TreeHydration displayedHydration = isViewingPast
+        ? selectedSnapshot.hydration
+        : todayHydration;
+    final GratitudeTreeStage displayedStage = GratitudeTreeStage.fromScore(
+      displayedScore,
+    );
+    final GratitudeTreeStage todayStage = GratitudeTreeStage.fromScore(
+      todayScore,
+    );
+
+    final String heroHeadline = isViewingPast
+        ? '${DateFormat('EEE, MMM d').format(selectedSnapshot.date)} • ${_pastStateLabel(displayedStage, displayedHydration)}'
+        : displayedStage.titleFor(displayedHydration);
+    final String heroSubtitle = isViewingPast
+        ? '${selectedSnapshot.watered ? 'Watered' : 'Not watered'} • Score $displayedScore'
+        : displayedStage.subtitleFor(displayedHydration);
 
     return Scaffold(
       body: CustomScrollView(
@@ -121,81 +232,181 @@ class MyPathScreen extends ConsumerWidget {
         slivers: [
           const CommonSliverAppBar(),
 
-          // Top Area: Gratitude Tree + Hero Time Capsule + Quiet 2-Col Utility Bento
+          // Top Area: Gratitude Tree + Full-Bleed 30-Day History Strip + Hero Time Capsule + Bento
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20.0, 12.0, 20.0, 4.0),
+              padding: const EdgeInsets.only(top: 12.0, bottom: 4.0),
               child: Column(
                 children: [
-                  const GratitudeTree(gratitudeScore: 100),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Your tree is blooming',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Gratitude grows here.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // 1. Time Capsule (Primary-tinted Hero Feature Card)
-                  Consumer(
-                    builder: (context, ref, child) {
-                      final capsulesAsync = ref.watch(myTimeCapsulesProvider);
-                      final capsules = capsulesAsync.value ?? [];
-                      final hasCapsules = capsules.isNotEmpty;
-                      final lockedCount = capsules
-                          .where((c) => c.isLocked)
-                          .length;
-
-                      final readyCapsule = hasCapsules
-                          ? capsules
-                                .where((c) => !c.isLocked && !c.isOpened)
-                                .firstOrNull
-                          : null;
-
-                      return TimeCapsuleCard(
-                        activeCapsule: readyCapsule,
-                        lockedCount: lockedCount,
-                        margin: EdgeInsets.zero,
-                        onOpen: () {
-                          context.push('/time-capsules-vault');
-                        },
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 12),
-
-                  // 2. Compact 2-Column Utility Row (Matte Neutral Surface — Quiet Contrast to Hero)
-                  IntrinsicHeight(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: _UtilityTile(
-                            title: 'Medical Vault',
-                            subtitle: 'Reports & labs',
-                            icon: Icons.medical_information_outlined,
-                            isDark: isDark,
-                            onTap: () => context.push('/medical-vault'),
+                        GratitudeTree(
+                          gratitudeScore: displayedScore,
+                          hydration: displayedHydration,
+                          replayTrigger: replayTrigger,
+                          waterTrigger: waterTrigger,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          heroHeadline,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: -0.2,
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: _UtilityTile(
-                            title: 'HM Connect',
-                            subtitle: 'Shared roster',
-                            icon: Icons.qr_code_scanner_rounded,
-                            isDark: isDark,
-                            onTap: () => context.push('/connect'),
+                        const SizedBox(height: 4),
+                        Text(
+                          heroSubtitle,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface.withValues(
+                              alpha: 0.6,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (isViewingPast)
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref
+                                    .read(selectedTreeDateProvider.notifier)
+                                    .state = null;
+                              },
+                              borderRadius: BorderRadius.circular(100),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: primary.withValues(
+                                    alpha: isDark ? 0.14 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(100),
+                                  border: Border.all(
+                                    color: primary.withValues(alpha: 0.30),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      'Back to Today',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 14,
+                                      color: primary,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          _WaterTreeButton(
+                            hydration: todayHydration,
+                            wateredToday: todayWatered,
+                            isUatOverridden: isUatOverridden,
+                            effectiveScore: todayScore,
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Full-bleed 30-day scrollable date-wise Tree Memory Strip
+                  TreeHistoryStrip(
+                    items: historyItems,
+                    selectedIsoDate: selectedSnapshot.isoDate,
+                    onSelectDay: (day) {
+                      ref.read(selectedTreeDateProvider.notifier).state =
+                          day.isToday ? null : day.isoDate;
+                    },
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                    child: Column(
+                      children: [
+                        if (isUatMode) ...[
+                          const SizedBox(height: 14),
+                          _UatTreeStageControls(
+                            effectiveScore: todayScore,
+                            realScore: realScore,
+                            isOverridden: isUatOverridden,
+                            activeStage: todayStage,
+                            activeHydration: todayHydration,
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+
+                        // 1. Time Capsule (Primary-tinted Hero Feature Card)
+                        Consumer(
+                          builder: (context, ref, child) {
+                            final capsulesAsync = ref.watch(
+                              myTimeCapsulesProvider,
+                            );
+                            final capsules = capsulesAsync.value ?? [];
+                            final hasCapsules = capsules.isNotEmpty;
+                            final lockedCount = capsules
+                                .where((c) => c.isLocked)
+                                .length;
+
+                            final readyCapsule = hasCapsules
+                                ? capsules
+                                      .where((c) => !c.isLocked && !c.isOpened)
+                                      .firstOrNull
+                                : null;
+
+                            return TimeCapsuleCard(
+                              activeCapsule: readyCapsule,
+                              lockedCount: lockedCount,
+                              margin: EdgeInsets.zero,
+                              onOpen: () {
+                                context.push('/time-capsules-vault');
+                              },
+                            );
+                          },
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // 2. Compact 2-Column Utility Row (Matte Neutral Surface — Quiet Contrast to Hero)
+                        IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _UtilityTile(
+                                  title: 'Medical Vault',
+                                  subtitle: 'Reports & labs',
+                                  icon: Icons.medical_information_outlined,
+                                  isDark: isDark,
+                                  onTap: () => context.push('/medical-vault'),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _UtilityTile(
+                                  title: 'HM Connect',
+                                  subtitle: 'Shared roster',
+                                  icon: Icons.qr_code_scanner_rounded,
+                                  isDark: isDark,
+                                  onTap: () => context.push('/connect'),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -1088,6 +1299,417 @@ class _SectionHeader extends StatelessWidget {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Calm thematic daily watering pill button directly beneath the Gratitude Tree.
+class _WaterTreeButton extends ConsumerStatefulWidget {
+  final TreeHydration hydration;
+  final bool wateredToday;
+  final bool isUatOverridden;
+  final int effectiveScore;
+
+  const _WaterTreeButton({
+    required this.hydration,
+    required this.wateredToday,
+    required this.isUatOverridden,
+    required this.effectiveScore,
+  });
+
+  @override
+  ConsumerState<_WaterTreeButton> createState() => _WaterTreeButtonState();
+}
+
+class _WaterTreeButtonState extends ConsumerState<_WaterTreeButton> {
+  bool _isWatering = false;
+
+  Future<void> _handleWater() async {
+    if (_isWatering) return;
+    HapticFeedback.mediumImpact();
+
+    // Always trigger the sparkling water droplet & ripple animation right away
+    ref.read(treeWaterTriggerProvider.notifier).trigger();
+
+    if (widget.isUatOverridden) {
+      ref.read(uatTreeHydrationProvider.notifier).state = 'fresh';
+      final nextScore = (widget.effectiveScore + 5).clamp(0, 100);
+      ref.read(uatGratitudeScoreProvider.notifier).state = nextScore;
+      return;
+    }
+
+    setState(() => _isWatering = true);
+    try {
+      await ref.read(authProvider.notifier).waterGratitudeTree();
+      ref.invalidate(treeHistoryProvider);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not sync watering right now. Try again shortly.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isWatering = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final waterBlue = isDark
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF0284C7);
+    final freshGreen = isDark
+        ? const Color(0xFF4ADE80)
+        : const Color(0xFF16A34A);
+    final needsWater =
+        !widget.wateredToday || widget.hydration != TreeHydration.fresh;
+
+    if (!needsWater) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        decoration: BoxDecoration(
+          color: freshGreen.withValues(alpha: isDark ? 0.12 : 0.09),
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(
+            color: freshGreen.withValues(alpha: isDark ? 0.30 : 0.24),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.water_drop_rounded,
+              size: 13,
+              color: waterBlue,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              'Watered today',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: freshGreen,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final isDry = widget.hydration == TreeHydration.dry;
+    final label = isDry ? 'Revive Tree' : 'Water Tree';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: _isWatering ? null : _handleWater,
+        borderRadius: BorderRadius.circular(100),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            color: isDry
+                ? waterBlue
+                : waterBlue.withValues(alpha: isDark ? 0.16 : 0.11),
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(
+              color: waterBlue.withValues(alpha: isDry ? 1.0 : 0.38),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_isWatering)
+                SizedBox(
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: isDry ? Colors.white : waterBlue,
+                  ),
+                )
+              else
+                Icon(
+                  Icons.water_drop_rounded,
+                  size: 15,
+                  color: isDry ? Colors.white : waterBlue,
+                ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: isDry ? Colors.white : waterBlue,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Inline UAT-only stage & hydration tester shown under GratitudeTree when UAT Mode is enabled.
+/// Never rendered in release/production builds (`uatModeProvider` is forced false in `kReleaseMode`).
+class _UatTreeStageControls extends ConsumerWidget {
+  final int effectiveScore;
+  final int realScore;
+  final bool isOverridden;
+  final GratitudeTreeStage activeStage;
+  final TreeHydration activeHydration;
+
+  const _UatTreeStageControls({
+    required this.effectiveScore,
+    required this.realScore,
+    required this.isOverridden,
+    required this.activeStage,
+    required this.activeHydration,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: primary.withValues(alpha: isDark ? 0.32 : 0.25),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: isDark ? 0.16 : 0.11),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'UAT TREE',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: primary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Score $effectiveScore • ${activeHydration.label}',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: () {
+                  ref.read(uatGratitudeReplayProvider.notifier).trigger();
+                },
+                borderRadius: BorderRadius.circular(8),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.replay_rounded, size: 14, color: primary),
+                      const SizedBox(width: 3),
+                      Text(
+                        'Replay',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (isOverridden) ...[
+                const SizedBox(width: 4),
+                InkWell(
+                  onTap: () {
+                    ref.read(uatGratitudeScoreProvider.notifier).state = null;
+                    ref.read(uatTreeHydrationProvider.notifier).state = null;
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 4,
+                    ),
+                    child: Text(
+                      'Live ($realScore)',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 10),
+          // 6 Stage Pills
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: GratitudeTreeStage.values.map((stage) {
+              final selected = stage == activeStage;
+              return GestureDetector(
+                onTap: () {
+                  ref.read(selectedTreeDateProvider.notifier).state = null;
+                  ref.read(uatGratitudeScoreProvider.notifier).state =
+                      stage.sampleScore;
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? primary
+                        : primary.withValues(alpha: isDark ? 0.10 : 0.07),
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                  child: Text(
+                    stage.label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: selected ? theme.colorScheme.onPrimary : primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 8),
+          // Hydration Pills + Instant Test Water Trigger
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              ...TreeHydration.values.map((h) {
+                final selected = h == activeHydration;
+                return GestureDetector(
+                  onTap: () {
+                    ref.read(selectedTreeDateProvider.notifier).state = null;
+                    ref.read(uatTreeHydrationProvider.notifier).state = h.name;
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.onSurface.withValues(
+                              alpha: isDark ? 0.08 : 0.06,
+                            ),
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                    child: Text(
+                      h.label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: selected
+                            ? theme.colorScheme.surface
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              GestureDetector(
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  ref.read(selectedTreeDateProvider.notifier).state = null;
+                  ref.read(treeWaterTriggerProvider.notifier).trigger();
+                  ref.read(uatTreeHydrationProvider.notifier).state = 'fresh';
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: isDark ? 0.16 : 0.11),
+                    borderRadius: BorderRadius.circular(100),
+                    border: Border.all(
+                      color: primary.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.water_drop_rounded, size: 12, color: primary),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Test Water',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: primary,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 3,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+            ),
+            child: Slider(
+              value: effectiveScore.clamp(0, 100).toDouble(),
+              min: 0,
+              max: 100,
+              divisions: 20,
+              activeColor: primary,
+              inactiveColor: theme.colorScheme.onSurface.withValues(
+                alpha: isDark ? 0.12 : 0.10,
+              ),
+              onChanged: (val) {
+                ref.read(uatGratitudeScoreProvider.notifier).state = val.round();
+              },
+            ),
+          ),
         ],
       ),
     );

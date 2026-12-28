@@ -14,4 +14,7 @@ abstract class UserRepository {
   Future<void> deleteUserData();
   Future<List<UserModel>> getFollowers(String uid, {int skip = 0, int limit = 20});
   Future<List<UserModel>> getFollowing(String uid, {int skip = 0, int limit = 20});
+  void clearUserCache(String uid);
+  Future<Map<String, dynamic>?> waterGratitudeTree();
+  Future<Map<String, dynamic>?> getGratitudeTreeHistory({int days = 90});
 }
