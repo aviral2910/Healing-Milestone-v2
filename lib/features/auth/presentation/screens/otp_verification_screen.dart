@@ -6,7 +6,10 @@ import '../../data/auth_provider.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
 class OtpVerificationScreen extends ConsumerStatefulWidget {
-  const OtpVerificationScreen({Key? key}) : super(key: key);
+  final bool isLinking;
+
+  const OtpVerificationScreen({Key? key, this.isLinking = false})
+      : super(key: key);
 
   @override
   ConsumerState<OtpVerificationScreen> createState() =>
@@ -41,19 +44,14 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
       // Since the user can be logged in via Google and adding a phone number,
       // we check if they are already authenticated.
       final authState = ref.read(authProvider).value;
-      final isAlreadyLoggedIn = authState?.authUser != null;
+      final isAlreadyLoggedIn = widget.isLinking || authState?.authUser != null;
 
       if (isAlreadyLoggedIn) {
         await ref.read(authProvider.notifier).linkPhoneNumber(otp);
         if (!mounted) return;
-        final nextAsync = ref.read(authProvider);
-        if (nextAsync.hasError) {
-          setState(() {
-            _error = _friendlyOtpError(nextAsync.error);
-            _isLoading = false;
-          });
-          return;
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Phone number linked successfully!')),
+        );
         context.pop(); // Pop OTP screen
         context.pop(); // Pop Phone Auth screen to return to Edit Profile
       } else {
@@ -243,6 +241,10 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     const SizedBox(height: 32),
                     ElevatedButton(
                       onPressed: _isLoading ? null : _verifyOtp,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                      ),
                       child: _isLoading
                           ? SizedBox(
                               height: 24,

@@ -9,27 +9,37 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/router/app_routes.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../widgets/ice_contact_editor.dart';
+import '../widgets/safe_caller_contact_card.dart';
 import 'vehicle_qr_screen.dart';
 
 /// Native screen opened when a user with the Healing Milestones app scans a
 /// Vehicle Safety QR sticker (`https://healingmilestones.in/tag/:id`).
 ///
 /// Handles both flows seamlessly:
-/// - **Unclaimed sticker:** 1-tap activation (new vehicle or attach as 2nd QR
-///   to an existing vehicle in the signed-in user's account).
+/// - **Unclaimed sticker:** 1-tap Link/Replace on an existing vehicle (with
+///   optional `forVehicle` pre-selection) OR a guided 4-step activation wizard
+///   for a new vehicle.
 /// - **Active sticker:** Direct call / Masked Private Call, instant Push &
 ///   WhatsApp driver alerts, and ICE emergency details.
 class VehicleTagScanScreen extends ConsumerStatefulWidget {
   final String tagCode;
+  final String? forVehicle;
 
-  const VehicleTagScanScreen({super.key, required this.tagCode});
+  const VehicleTagScanScreen({
+    super.key,
+    required this.tagCode,
+    this.forVehicle,
+  });
 
   @override
   ConsumerState<VehicleTagScanScreen> createState() =>
       _VehicleTagScanScreenState();
 }
 
-class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
+class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen>
+    with WidgetsBindingObserver {
   static const _reasons = <(String, String, IconData)>[
     ('blocking', 'Blocking Exit / Parking', Icons.local_parking_rounded),
     ('lights_on', 'Lights / Window Open', Icons.lightbulb_outline_rounded),
@@ -38,10 +48,29 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
     ('other', 'Other Message', Icons.chat_bubble_outline_rounded),
   ];
 
+  static const _familyPresets = [
+    'My Car',
+    'My Bike',
+    "Dad's Car",
+    "Mom / Wife's Scooter",
+    'Family Vehicle',
+  ];
+
+  static final _vehicleNumberRe = RegExp(
+    r'^([A-Z]{2}[0-9]{1,2}[A-Z]{0,3}[0-9]{4}|[0-9]{2}BH[0-9]{4}[A-Z]{1,2})$',
+  );
+
   bool _loading = true;
   String? _error;
   Map<String, dynamic>? _tagData;
   List<Map<String, dynamic>> _myTags = [];
+
+  // Privacy Shield plan state (Option A: Store-Safe Web-Managed)
+  bool _hasPrivacyShield = false;
+  bool _privacyMode = false;
+  bool _refreshingPlan = false;
+  String _maskedCallerNumber = '';
+  String _callerVcardUrl = kDefaultCallerVcardUrl;
 
   // Active tag alert state
   String _selectedReason = 'blocking';
@@ -49,40 +78,140 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
   bool _sendingAlert = false;
   String? _alertSuccess;
 
-  // Unclaimed tag activation state
+  // Unclaimed sticker mode & 4-step wizard state
+  bool _linkMode = true; // true = link/replace existing, false = new vehicle
+  String _selectedLinkPlate = '';
+  bool _replaceSingleQr = false; // for 1/2 QR vehicle: false = keep both, true = replace QR 1
+  String _discardTagCode = ''; // for 2/2 QR vehicle: chosen QR to replace
+
+  int _claimStep = 0; // 0: Vehicle, 1: Phone, 2: ICE, 3: Privacy
   final _vehicleNumberCtrl = TextEditingController();
   final _vehicleLabelCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
+  bool _showIce = true;
+  final _iceNameCtrl = TextEditingController();
+  final _icePhoneCtrl = TextEditingController();
+
   bool _claiming = false;
   String? _claimError;
+  String? _activationBanner;
 
   String get _cleanCode => widget.tagCode.trim().toUpperCase();
 
   bool get _isOwnTag => _myTags.any(
-    (t) => (t['tagCode'] as String?)?.toUpperCase() == _cleanCode,
-  );
+        (t) => (t['tagCode'] as String?)?.toUpperCase() == _cleanCode,
+      );
+
+  String _normalizeVehicleNumber(String raw) =>
+      raw.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  String _formatIndianPlate(String raw) {
+    final clean = _normalizeVehicleNumber(raw);
+    final std =
+        RegExp(r'^([A-Z]{2})(\d{1,2})([A-Z]{0,3})(\d{4})$').firstMatch(clean);
+    if (std != null) {
+      return [std.group(1), std.group(2), std.group(3), std.group(4)]
+          .where((p) => p != null && p.isNotEmpty)
+          .join(' ');
+    }
+    final bh = RegExp(r'^(\d{2})(BH)(\d{4})([A-Z]{1,2})$').firstMatch(clean);
+    if (bh != null) {
+      return '${bh.group(1)} ${bh.group(2)} ${bh.group(3)} ${bh.group(4)}';
+    }
+    return clean;
+  }
+
+  bool get _isPlateValid =>
+      _vehicleNumberRe.hasMatch(_normalizeVehicleNumber(_vehicleNumberCtrl.text));
+
+  bool get _isPhoneValid =>
+      _phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length >= 10;
+
+  bool get _isIceValid => isIceConfigValid(
+        showIce: _showIce,
+        name: _iceNameCtrl.text,
+        phone: _icePhoneCtrl.text,
+        driverPhone: _phoneCtrl.text,
+      );
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _tagData?['status'] == 'unclaimed' &&
+        FirebaseAuth.instance.currentUser != null) {
+      _refreshPrivacyPlan(silent: true);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _noteCtrl.dispose();
     _vehicleNumberCtrl.dispose();
     _vehicleLabelCtrl.dispose();
     _phoneCtrl.dispose();
+    _iceNameCtrl.dispose();
+    _icePhoneCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Map<String, List<Map<String, dynamic>>> _buildVehicleGroups(
+    List<Map<String, dynamic>> tags,
+  ) {
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final t in tags) {
+      final plate = _normalizeVehicleNumber((t['vehicleNumber'] as String?) ?? '');
+      if (plate.isNotEmpty) {
+        groups.putIfAbsent(plate, () => []).add(t);
+      }
+    }
+    return groups;
+  }
+
+  Future<void> _refreshPrivacyPlan({bool silent = false}) async {
+    if (FirebaseAuth.instance.currentUser == null) return;
+    if (!silent && mounted) {
+      setState(() => _refreshingPlan = true);
+    }
+    try {
+      final dio = ref.read(apiClientProvider).dio;
+      final res = await dio.get('/api/tags-qr/privacy-plan');
+      final isActive = (res.data?['isActive'] as bool?) ?? false;
+      final callerNum =
+          (res.data?['maskedCallerNumber'] as String?)?.trim() ?? '';
+      final vcardUrl = (res.data?['callerVcardUrl'] as String?)?.trim() ?? '';
+      if (!mounted) return;
+      final wasActive = _hasPrivacyShield;
+      setState(() {
+        _hasPrivacyShield = isActive;
+        if (isActive && !wasActive) {
+          _privacyMode = true;
+        } else if (!isActive) {
+          _privacyMode = false;
+        }
+        _maskedCallerNumber = callerNum;
+        if (vcardUrl.isNotEmpty) _callerVcardUrl = vcardUrl;
+        _refreshingPlan = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _refreshingPlan = false);
+    }
+  }
+
+  Future<void> _load({bool preserveBanner = false}) async {
     setState(() {
       _loading = true;
       _error = null;
       _alertSuccess = null;
       _claimError = null;
+      if (!preserveBanner) _activationBanner = null;
     });
     try {
       final dio = ref.read(apiClientProvider).dio;
@@ -92,20 +221,60 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
           : null;
 
       List<Map<String, dynamic>> mine = [];
+      bool shieldActive = false;
+      String callerNum = '';
+      String vcardUrl = kDefaultCallerVcardUrl;
+
       if (FirebaseAuth.instance.currentUser != null) {
         try {
-          final mineRes = await dio.get('/api/tags-qr/mine');
-          final raw = mineRes.data?['tags'];
+          final results = await Future.wait([
+            dio.get('/api/tags-qr/mine'),
+            dio.get('/api/tags-qr/privacy-plan').catchError(
+                  (_) => Response(
+                    requestOptions:
+                        RequestOptions(path: '/api/tags-qr/privacy-plan'),
+                    data: null,
+                  ),
+                ),
+          ]);
+          final raw = results[0].data?['tags'];
           if (raw is List) {
             mine = raw.whereType<Map<String, dynamic>>().toList();
+          }
+          final planData = results[1].data;
+          if (planData is Map) {
+            shieldActive = (planData['isActive'] as bool?) ?? false;
+            callerNum =
+                (planData['maskedCallerNumber'] as String?)?.trim() ?? '';
+            final vu = (planData['callerVcardUrl'] as String?)?.trim() ?? '';
+            if (vu.isNotEmpty) vcardUrl = vu;
           }
         } catch (_) {}
       }
 
       if (!mounted) return;
+      final groups = _buildVehicleGroups(mine);
+      final targetNorm = _normalizeVehicleNumber(widget.forVehicle ?? '');
+      String nextPlate = _selectedLinkPlate;
+      if (groups.isNotEmpty) {
+        if (targetNorm.isNotEmpty && groups.containsKey(targetNorm)) {
+          nextPlate = targetNorm;
+        } else if (!groups.containsKey(nextPlate)) {
+          nextPlate = groups.keys.first;
+        }
+      } else {
+        nextPlate = '';
+      }
+
       setState(() {
         _tagData = data;
         _myTags = mine;
+        _hasPrivacyShield = shieldActive;
+        _privacyMode = shieldActive;
+        _maskedCallerNumber = callerNum;
+        _callerVcardUrl = vcardUrl;
+        _linkMode = groups.isNotEmpty;
+        _selectedLinkPlate = nextPlate;
         _loading = false;
       });
     } on DioException catch (e) {
@@ -220,23 +389,93 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
     }
   }
 
+  void _nextClaimStep() {
+    if (_claimStep == 0) {
+      if (!_isPlateValid) {
+        setState(() {
+          _claimError =
+              'Enter a valid vehicle number (e.g. KA01AB1234 or 22BH1234AA).';
+        });
+        return;
+      }
+      setState(() {
+        _claimError = null;
+        _claimStep = 1;
+      });
+      return;
+    }
+    if (_claimStep == 1) {
+      if (!_isPhoneValid) {
+        setState(() {
+          _claimError = 'Enter a valid 10-digit WhatsApp / phone number.';
+        });
+        return;
+      }
+      setState(() {
+        _claimError = null;
+        _claimStep = 2;
+      });
+      return;
+    }
+    if (_claimStep == 2) {
+      if (!_isIceValid) {
+        setState(() {
+          _claimError = areIcePhonesSame(_phoneCtrl.text, _icePhoneCtrl.text)
+              ? "Emergency (ICE) contact number cannot match the vehicle driver's number."
+              : 'Enter both emergency contact name and a valid 10-digit phone number (or turn off the toggle to skip).';
+        });
+        return;
+      }
+      setState(() {
+        _claimError = null;
+        _claimStep = 3;
+      });
+    }
+  }
+
+  bool get _canContinueClaimStep {
+    switch (_claimStep) {
+      case 0:
+        return _isPlateValid;
+      case 1:
+        return _isPhoneValid;
+      case 2:
+        return _isIceValid;
+      default:
+        return !_claiming;
+    }
+  }
+
   Future<void> _claimAsNewVehicle() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       context.push(AppRoutes.login);
       return;
     }
-    final plate = _vehicleNumberCtrl.text
-        .trim()
-        .toUpperCase()
-        .replaceAll(RegExp(r'[^A-Z0-9]'), '');
-    final phone = _phoneCtrl.text.trim().replaceAll(RegExp(r'[^0-9+]'), '');
-    if (plate.length < 6) {
-      setState(() => _claimError = 'Enter a valid vehicle registration number.');
+    final plate = _normalizeVehicleNumber(_vehicleNumberCtrl.text);
+    final phone = _phoneCtrl.text.trim();
+    if (!_vehicleNumberRe.hasMatch(plate)) {
+      setState(() {
+        _claimStep = 0;
+        _claimError =
+            'Enter a valid vehicle number (e.g. KA01AB1234 or 22BH1234AA).';
+      });
       return;
     }
-    if (phone.replaceAll('+', '').length < 10) {
-      setState(() => _claimError = 'Enter a valid 10-digit WhatsApp / phone number.');
+    if (!_isPhoneValid) {
+      setState(() {
+        _claimStep = 1;
+        _claimError = 'Enter a valid 10-digit WhatsApp / phone number.';
+      });
+      return;
+    }
+    if (!_isIceValid) {
+      setState(() {
+        _claimStep = 2;
+        _claimError = areIcePhonesSame(_phoneCtrl.text, _icePhoneCtrl.text)
+            ? "Emergency (ICE) contact number cannot match the vehicle driver's number."
+            : 'Enter both emergency contact name and a valid 10-digit phone number (or turn off the toggle to skip).';
+      });
       return;
     }
 
@@ -245,6 +484,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
       _claimError = null;
     });
     try {
+      final usePrivacy = _hasPrivacyShield && _privacyMode;
       final dio = ref.read(apiClientProvider).dio;
       await dio.post(
         '/api/tags-qr/$_cleanCode/claim',
@@ -253,14 +493,18 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
           if (_vehicleLabelCtrl.text.trim().isNotEmpty)
             'vehicleLabel': _vehicleLabelCtrl.text.trim(),
           'whatsappNumber': phone,
-          'showPhone': false,
+          'showPhone': !usePrivacy,
+          'showIce': _showIce,
+          if (_showIce && _iceNameCtrl.text.trim().isNotEmpty)
+            'iceContactName': _iceNameCtrl.text.trim(),
+          if (_showIce && _icePhoneCtrl.text.trim().isNotEmpty)
+            'iceContactPhone': _icePhoneCtrl.text.trim(),
         },
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Sticker $_cleanCode activated for $plate!')),
-      );
-      await _load();
+      _activationBanner =
+          'Sticker $_cleanCode is now active on ${_formatIndianPlate(plate)}!';
+      await _load(preserveBanner: true);
     } on DioException catch (e) {
       if (!mounted) return;
       final detail = e.response?.data is Map
@@ -274,11 +518,25 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
     }
   }
 
-  Future<void> _linkToExistingVehicle(
-    String sourceTagCode,
-    String plate, {
-    String? discardTagCode,
-  }) async {
+  Future<void> _linkToSelectedVehicle(
+    List<Map<String, dynamic>> qrs,
+    String plate,
+  ) async {
+    if (qrs.isEmpty) return;
+    final isFull = qrs.length >= 2;
+    if (isFull && _discardTagCode.isEmpty) {
+      setState(() {
+        _claimError =
+            'This vehicle already has 2 QRs. Pick 1 existing QR below to replace with $_cleanCode.';
+      });
+      return;
+    }
+
+    final firstCode = (qrs.first['tagCode'] ?? '') as String;
+    final replaceCode = isFull
+        ? _discardTagCode
+        : (_replaceSingleQr ? firstCode : null);
+
     setState(() {
       _claiming = true;
       _claimError = null;
@@ -288,21 +546,17 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
       await dio.post(
         '/api/tags-qr/$_cleanCode/claim',
         data: {
-          'linkToTagCode': sourceTagCode,
-          if (discardTagCode != null) 'discardTagCode': discardTagCode,
+          'linkToTagCode': firstCode,
+          if (replaceCode != null && replaceCode.isNotEmpty)
+            'discardTagCode': replaceCode,
         },
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            discardTagCode != null
-                ? 'Replaced $discardTagCode with $_cleanCode on $plate!'
-                : 'Sticker $_cleanCode linked to $plate!',
-          ),
-        ),
-      );
-      await _load();
+      final prettyPlate = _formatIndianPlate(plate);
+      _activationBanner = replaceCode != null && replaceCode.isNotEmpty
+          ? 'Sticker $_cleanCode replaced $replaceCode on $prettyPlate!'
+          : 'Sticker $_cleanCode linked as 2nd QR on $prettyPlate (2/2 QRs active)!';
+      await _load(preserveBanner: true);
     } on DioException catch (e) {
       if (!mounted) return;
       final detail = e.response?.data is Map
@@ -313,189 +567,6 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
       });
     } finally {
       if (mounted) setState(() => _claiming = false);
-    }
-  }
-
-  Future<void> _showReplaceQrSheet(
-    String plate,
-    List<Map<String, dynamic>> qrs,
-  ) async {
-    final theme = Theme.of(context);
-    final accent = theme.colorScheme.primary;
-    final sourceCode = (qrs.first['tagCode'] ?? '') as String;
-
-    final chosenToDiscard = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Material(
-        color: theme.colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.35,
-                      ),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Replace Sticker · $plate',
-                  style: GoogleFonts.outfit(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Tap a QR below to swap it with $_cleanCode.',
-                  style: GoogleFonts.lora(
-                    fontSize: 12.5,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                ...List.generate(qrs.length, (i) {
-                  final qCode = (qrs[i]['tagCode'] ?? '') as String;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Material(
-                      color: theme.colorScheme.onSurface.withValues(
-                        alpha: 0.04,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(18),
-                        side: BorderSide(color: theme.dividerColor),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => Navigator.pop(ctx, qCode),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: accent.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Icon(
-                                  Icons.qr_code_2_rounded,
-                                  color: accent,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'QR ${i + 1}',
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                    Text(
-                                      qCode,
-                                      style: GoogleFonts.outfit(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 15,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.error.withValues(
-                                    alpha: 0.12,
-                                  ),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  'Replace',
-                                  style: GoogleFonts.outfit(
-                                    fontWeight: FontWeight.w800,
-                                    color: theme.colorScheme.error,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-                const SizedBox(height: 6),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: theme.colorScheme.onSurface,
-                      side: BorderSide(color: theme.dividerColor),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                    ),
-                    child: Text(
-                      'Cancel',
-                      style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    if (chosenToDiscard != null && mounted) {
-      await _linkToExistingVehicle(
-        sourceCode,
-        plate,
-        discardTagCode: chosenToDiscard,
-      );
     }
   }
 
@@ -519,6 +590,15 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded),
           onPressed: () {
+            if (_tagData?['status'] == 'unclaimed' &&
+                !_linkMode &&
+                _claimStep > 0) {
+              setState(() {
+                _claimError = null;
+                _claimStep -= 1;
+              });
+              return;
+            }
             if (context.canPop()) {
               context.pop();
             } else {
@@ -571,7 +651,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
             Text(
               _error ?? 'This safety tag could not be loaded.',
               textAlign: TextAlign.center,
-              style: GoogleFonts.lora(
+              style: GoogleFonts.outfit(
                 fontSize: 13.5,
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -666,7 +746,13 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                 ),
                 const SizedBox(width: 10),
                 ElevatedButton(
-                  onPressed: () => context.go(AppRoutes.home),
+                  onPressed: () {
+                    if (context.canPop()) {
+                      context.pop();
+                    } else {
+                      context.go(AppRoutes.home);
+                    }
+                  },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: accent,
                     foregroundColor: theme.colorScheme.onPrimary,
@@ -674,7 +760,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                       borderRadius: BorderRadius.circular(30),
                     ),
                   ),
-                  child: const Text('Go Home'),
+                  child: const Text('Back'),
                 ),
               ],
             ),
@@ -726,7 +812,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
               Text(
                 'The owner has currently paused alerts for tag $_cleanCode.',
                 textAlign: TextAlign.center,
-                style: GoogleFonts.lora(
+                style: GoogleFonts.outfit(
                   fontSize: 13,
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -786,67 +872,102 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
     final onAccent = theme.colorScheme.onPrimary;
     final isSignedIn = FirebaseAuth.instance.currentUser != null;
 
-    // Group ALL existing user vehicles (both 1/2 QRs for linking and 2/2 QRs for replacing)
-    final vehicleGroups = <String, List<Map<String, dynamic>>>{};
-    for (final t in _myTags) {
-      final plate = (t['vehicleNumber'] as String?)?.trim().toUpperCase();
-      if (plate != null && plate.isNotEmpty) {
-        vehicleGroups.putIfAbsent(plate, () => []).add(t);
-      }
-    }
+    final vehicleGroups = _buildVehicleGroups(_myTags);
     final existingVehicles = vehicleGroups.entries.toList();
+    final showLinkTab = existingVehicles.isNotEmpty;
+    final activeLinkMode = showLinkTab && _linkMode;
+    final selectedQrs = activeLinkMode
+        ? (vehicleGroups[_selectedLinkPlate] ??
+            (existingVehicles.isNotEmpty ? existingVehicles.first.value : []))
+        : <Map<String, dynamic>>[];
+    final selectedPlate = activeLinkMode
+        ? (vehicleGroups.containsKey(_selectedLinkPlate)
+            ? _selectedLinkPlate
+            : (existingVehicles.isNotEmpty ? existingVehicles.first.key : ''))
+        : '';
 
     return RefreshIndicator(
       color: accent,
       onRefresh: _load,
       child: ListView(
-        padding: const EdgeInsets.fromLTRB(18, 8, 18, 36),
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
         children: [
           _buildIndiaOnlyBanner(theme),
           Container(
-            padding: const EdgeInsets.all(22),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(28),
               border: Border.all(color: accent.withValues(alpha: 0.35)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    'UNCLAIMED STICKER · $_cleanCode',
-                    style: GoogleFonts.outfit(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.9,
-                      color: accent,
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        'PHYSICAL STICKER · $_cleanCode',
+                        style: GoogleFonts.outfit(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                          color: accent,
+                        ),
+                      ),
                     ),
-                  ),
+                    const Spacer(),
+                    if (isSignedIn && !activeLinkMode)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 3.5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.30),
+                          ),
+                        ),
+                        child: Text(
+                          'Step ${_claimStep + 1} of 4',
+                          style: GoogleFonts.outfit(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Activate Your Vehicle QR',
+                  activeLinkMode
+                      ? 'Attach Physical Sticker'
+                      : 'Activate Your Sticker',
                   style: GoogleFonts.outfit(
-                    fontSize: 22,
+                    fontSize: 21,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.4,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  'Link this physical sticker to your car or bike so anyone can reach you privately if needed.',
-                  style: GoogleFonts.lora(
-                    fontSize: 13,
-                    height: 1.5,
+                  activeLinkMode
+                      ? 'Link $_cleanCode to an existing vehicle (keep both or replace an older QR in 1 tap).'
+                      : 'Complete 4 quick steps to activate sticker $_cleanCode on your vehicle.',
+                  style: GoogleFonts.outfit(
+                    fontSize: 12.8,
+                    height: 1.45,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
@@ -874,216 +995,962 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                     ),
                   ),
                 ] else ...[
-                  if (existingVehicles.isNotEmpty) ...[
-                    const SizedBox(height: 18),
-                    Text(
-                      'LINK OR REPLACE ON AN EXISTING VEHICLE',
-                      style: GoogleFonts.outfit(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.9,
-                        color: theme.colorScheme.onSurfaceVariant,
+                  if (showLinkTab) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.onSurface
+                            .withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: theme.dividerColor),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    ...existingVehicles.map((entry) {
-                      final plate = entry.key;
-                      final qrs = entry.value;
-                      final isFull = qrs.length >= 2;
-                      final firstTag = qrs.first;
-                      final sourceCode = firstTag['tagCode'] as String;
-                      final label = (firstTag['vehicleLabel'] as String?) ?? '';
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8),
-                        child: Material(
-                          color: theme.colorScheme.onSurface.withValues(
-                            alpha: 0.035,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                            side: BorderSide(color: theme.dividerColor),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: ListTile(
-                            leading: Icon(
-                              Icons.directions_car_rounded,
-                              color: accent,
-                            ),
-                            title: Row(
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    plate,
-                                    style: GoogleFonts.outfit(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14.5,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() {
+                                _linkMode = true;
+                                _claimError = null;
+                              }),
+                              child: Container(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 9),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: activeLinkMode
+                                      ? accent
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                                const SizedBox(width: 6),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 2,
+                                child: Text(
+                                  'Link to Existing',
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: activeLinkMode
+                                        ? onAccent
+                                        : theme.colorScheme.onSurfaceVariant,
                                   ),
-                                  decoration: BoxDecoration(
-                                    color: (isFull ? Colors.amber : accent)
-                                        .withValues(alpha: 0.16),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    '${qrs.length}/2 QRs',
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w800,
-                                      color: isFull ? Colors.amber : accent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            subtitle: label.isNotEmpty
-                                ? Text(
-                                    label,
-                                    style: GoogleFonts.lora(fontSize: 12),
-                                  )
-                                : null,
-                            trailing: TextButton.icon(
-                              style: TextButton.styleFrom(
-                                backgroundColor: isFull
-                                    ? const Color(0xFFF59E0B)
-                                        .withValues(alpha: 0.14)
-                                    : accent,
-                                foregroundColor: isFull
-                                    ? const Color(0xFFF59E0B)
-                                    : onAccent,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                              ),
-                              onPressed: _claiming
-                                  ? null
-                                  : () => isFull
-                                      ? _showReplaceQrSheet(plate, qrs)
-                                      : _linkToExistingVehicle(
-                                          sourceCode,
-                                          plate,
-                                        ),
-                              icon: Icon(
-                                isFull
-                                    ? Icons.swap_horiz_rounded
-                                    : Icons.add_link_rounded,
-                                size: 15,
-                              ),
-                              label: Text(
-                                isFull ? 'Swap' : 'Link',
-                                style: GoogleFonts.outfit(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      );
-                    }),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(child: Divider(color: theme.dividerColor)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Text(
-                            'OR NEW VEHICLE',
-                            style: GoogleFonts.outfit(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: theme.colorScheme.onSurfaceVariant,
+                          Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() {
+                                _linkMode = false;
+                                _claimError = null;
+                              }),
+                              child: Container(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 9),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: !activeLinkMode
+                                      ? accent
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  'Add New Vehicle',
+                                  style: GoogleFonts.outfit(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: !activeLinkMode
+                                        ? onAccent
+                                        : theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                        Expanded(child: Divider(color: theme.dividerColor)),
-                      ],
+                        ],
+                      ),
                     ),
                   ],
                   const SizedBox(height: 16),
-                  _inputField(
-                    theme: theme,
-                    controller: _vehicleNumberCtrl,
-                    label: 'Vehicle Number',
-                    hint: 'e.g. UP32SL9030',
-                    caps: TextCapitalization.characters,
-                  ),
-                  const SizedBox(height: 12),
-                  _inputField(
-                    theme: theme,
-                    controller: _vehicleLabelCtrl,
-                    label: 'Vehicle Name (optional)',
-                    hint: 'e.g. My Car, Dad\'s Bike',
-                  ),
-                  const SizedBox(height: 12),
-                  _inputField(
-                    theme: theme,
-                    controller: _phoneCtrl,
-                    label: 'WhatsApp / Phone Number',
-                    hint: '10-digit mobile number',
-                    keyboardType: TextInputType.phone,
-                  ),
-                  if (_claimError != null) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      _claimError!,
-                      style: TextStyle(
-                        color: theme.colorScheme.error,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  if (activeLinkMode)
+                    _buildLinkExistingSection(
+                      theme: theme,
+                      accent: accent,
+                      onAccent: onAccent,
+                      existingVehicles: existingVehicles,
+                      selectedPlate: selectedPlate,
+                      selectedQrs: selectedQrs,
+                    )
+                  else
+                    _buildClaimWizardSection(
+                      theme: theme,
+                      accent: accent,
+                      onAccent: onAccent,
                     ),
-                  ],
-                  const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _claiming ? null : _claimAsNewVehicle,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: accent,
-                        foregroundColor: onAccent,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                      ),
-                      child: _claiming
-                          ? SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: onAccent,
-                              ),
-                            )
-                          : Text(
-                              'Activate Sticker',
-                              style: GoogleFonts.outfit(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                              ),
-                            ),
-                    ),
-                  ),
                 ],
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLinkExistingSection({
+    required ThemeData theme,
+    required Color accent,
+    required Color onAccent,
+    required List<MapEntry<String, List<Map<String, dynamic>>>> existingVehicles,
+    required String selectedPlate,
+    required List<Map<String, dynamic>> selectedQrs,
+  }) {
+    final isFull = selectedQrs.length >= 2;
+    final firstCode = selectedQrs.isNotEmpty
+        ? (selectedQrs.first['tagCode'] ?? '').toString()
+        : '';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'SELECT VEHICLE (MAX 2 QRS PER VEHICLE)',
+          style: GoogleFonts.outfit(
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 0.8,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ...existingVehicles.map((entry) {
+          final plate = entry.key;
+          final qrs = entry.value;
+          final label = (qrs.first['vehicleLabel'] as String?)?.trim() ?? '';
+          final isSelected = plate == selectedPlate;
+          final full = qrs.length >= 2;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Material(
+              color: isSelected
+                  ? accent.withValues(alpha: 0.10)
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.03),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: isSelected ? accent : theme.dividerColor,
+                  width: isSelected ? 1.5 : 1,
+                ),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => setState(() {
+                  _selectedLinkPlate = plate;
+                  _discardTagCode = '';
+                  _replaceSingleQr = false;
+                  _claimError = null;
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.all(13),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isSelected
+                            ? Icons.radio_button_checked_rounded
+                            : Icons.radio_button_off_rounded,
+                        size: 20,
+                        color: isSelected
+                            ? accent
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label.isNotEmpty
+                                  ? '$label · ${_formatIndianPlate(plate)}'
+                                  : _formatIndianPlate(plate),
+                              style: GoogleFonts.outfit(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Active QRs: ${qrs.map((t) => t['tagCode']).join(', ')}',
+                              style: GoogleFonts.outfit(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (full
+                                  ? const Color(0xFFF59E0B)
+                                  : const Color(0xFF22C55E))
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${qrs.length}/2 QRs',
+                          style: GoogleFonts.outfit(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w800,
+                            color: full
+                                ? const Color(0xFFF59E0B)
+                                : const Color(0xFF22C55E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }),
+
+        // 1/2 QRs vehicle -> 1-tap Keep Both vs Replace QR 1
+        if (selectedQrs.length == 1) ...[
+          const SizedBox(height: 10),
+          Text(
+            'HOW SHOULD WE ATTACH $_cleanCode?',
+            style: GoogleFonts.outfit(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          _attachModeTile(
+            theme: theme,
+            accent: accent,
+            selected: !_replaceSingleQr,
+            title: 'Keep both active (2/2 QRs)',
+            subtitle:
+                'Great for front + rear windshield or keeping $firstCode as backup.',
+            onTap: () => setState(() {
+              _replaceSingleQr = false;
+              _claimError = null;
+            }),
+          ),
+          const SizedBox(height: 8),
+          _attachModeTile(
+            theme: theme,
+            accent: accent,
+            selected: _replaceSingleQr,
+            title: 'Replace old QR ($firstCode)',
+            subtitle:
+                'Retires temporary/old QR $firstCode and switches this vehicle to sticker $_cleanCode in 1 tap.',
+            onTap: () => setState(() {
+              _replaceSingleQr = true;
+              _claimError = null;
+            }),
+          ),
+        ],
+
+        // 2/2 QRs vehicle -> pick which QR to replace
+        if (isFull) ...[
+          const SizedBox(height: 10),
+          Text(
+            'VEHICLE AT 2/2 QRS · PICK 1 QR TO REPLACE',
+            style: GoogleFonts.outfit(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+              color: const Color(0xFFF59E0B),
+            ),
+          ),
+          const SizedBox(height: 8),
+          ...List.generate(selectedQrs.length, (i) {
+            final qCode = (selectedQrs[i]['tagCode'] ?? '').toString();
+            final picked = _discardTagCode == qCode;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _attachModeTile(
+                theme: theme,
+                accent: const Color(0xFFF59E0B),
+                selected: picked,
+                title: 'Replace QR ${i + 1} ($qCode)',
+                subtitle: 'Retires $qCode and activates $_cleanCode in its place.',
+                onTap: () => setState(() {
+                  _discardTagCode = qCode;
+                  _claimError = null;
+                }),
+              ),
+            );
+          }),
+        ],
+
+        if (_claimError != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _claimError!,
+            style: GoogleFonts.outfit(
+              color: theme.colorScheme.error,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: _claiming
+                ? null
+                : () => _linkToSelectedVehicle(selectedQrs, selectedPlate),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: accent,
+              foregroundColor: onAccent,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+            ),
+            child: _claiming
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: onAccent,
+                    ),
+                  )
+                : Text(
+                    isFull || _replaceSingleQr
+                        ? 'Replace & Activate Sticker'
+                        : 'Link Sticker as 2nd QR',
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _attachModeTile({
+    required ThemeData theme,
+    required Color accent,
+    required bool selected,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: selected
+          ? accent.withValues(alpha: 0.10)
+          : theme.colorScheme.onSurface.withValues(alpha: 0.03),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: selected ? accent : theme.dividerColor,
+          width: selected ? 1.4 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 19,
+                color: selected ? accent : theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: GoogleFonts.outfit(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: GoogleFonts.outfit(
+                        fontSize: 11.8,
+                        height: 1.35,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClaimWizardSection({
+    required ThemeData theme,
+    required Color accent,
+    required Color onAccent,
+  }) {
+    final isDark = theme.brightness == Brightness.dark;
+    final shieldActive = _hasPrivacyShield && _privacyMode;
+    final hasPlateInput = _vehicleNumberCtrl.text.trim().isNotEmpty;
+    final hasPhoneInput = _phoneCtrl.text.trim().isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // 4-segment pill progress bar (matching Web)
+        Row(
+          children: List.generate(4, (i) {
+            return Expanded(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                height: 5,
+                margin: EdgeInsets.only(right: i < 3 ? 7 : 0),
+                decoration: BoxDecoration(
+                  color: i <= _claimStep
+                      ? accent
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 18),
+
+        if (_claimStep == 0) ...[
+          Text(
+            'Which vehicle is this sticker for?',
+            style: GoogleFonts.outfit(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Enter the registration number for sticker $_cleanCode and an optional nickname.',
+            style: GoogleFonts.outfit(
+              fontSize: 12.2,
+              height: 1.4,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _webStyledInput(
+            theme: theme,
+            accent: accent,
+            isDark: isDark,
+            controller: _vehicleNumberCtrl,
+            label: 'Vehicle Number *',
+            hint: 'e.g. KA01AB1234 or 22BH1234AA',
+            caps: TextCapitalization.characters,
+            mono: true,
+            onChanged: (_) => setState(() {
+              if (_claimError != null) _claimError = null;
+            }),
+          ),
+          if (hasPlateInput && !_isPlateValid) ...[
+            const SizedBox(height: 5),
+            Text(
+              'Enter a valid plate format (e.g. KA01AB1234 or 22BH1234AA).',
+              style: GoogleFonts.outfit(
+                fontSize: 11.2,
+                color: const Color(0xFFFBBF24),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Text(
+            'Who drives this? (Quick label for family vehicles)',
+            style: GoogleFonts.outfit(
+              fontSize: 11.8,
+              fontWeight: FontWeight.w700,
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.82),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: _familyPresets.map((preset) {
+              final selected = _vehicleLabelCtrl.text.trim() == preset;
+              return InkWell(
+                borderRadius: BorderRadius.circular(24),
+                onTap: () => setState(() {
+                  _vehicleLabelCtrl.text = selected ? '' : preset;
+                }),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12.5,
+                    vertical: 6.5,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    gradient:
+                        selected ? AppTheme.primaryGradient(context) : null,
+                    color: selected ? null : accent.withValues(alpha: 0.11),
+                    border: Border.all(
+                      color: selected
+                          ? const Color(0xFFF3D878)
+                          : accent.withValues(alpha: 0.30),
+                    ),
+                  ),
+                  child: Text(
+                    preset,
+                    style: GoogleFonts.outfit(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: selected ? onAccent : accent,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 14),
+          _webStyledInput(
+            theme: theme,
+            accent: accent,
+            isDark: isDark,
+            controller: _vehicleLabelCtrl,
+            label: 'Vehicle Nickname (Optional)',
+            hint: "e.g. White Swift or Dad's Bike",
+            onChanged: (_) => setState(() {}),
+          ),
+        ] else if (_claimStep == 1) ...[
+          Text(
+            'Where should sticker alerts go?',
+            style: GoogleFonts.outfit(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            "Enter the driver's WhatsApp / phone number — can be your parent's, spouse's, or your own (kept hidden with Privacy Shield).",
+            style: GoogleFonts.outfit(
+              fontSize: 12.2,
+              height: 1.4,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _webStyledInput(
+            theme: theme,
+            accent: accent,
+            isDark: isDark,
+            controller: _phoneCtrl,
+            label: 'WhatsApp / Phone Number *',
+            hint: 'e.g. +91 98765 43210',
+            keyboardType: TextInputType.phone,
+            onChanged: (_) => setState(() {
+              if (_claimError != null) _claimError = null;
+            }),
+          ),
+          if (hasPhoneInput && !_isPhoneValid) ...[
+            const SizedBox(height: 5),
+            Text(
+              'Enter at least 10 digits for a valid phone number.',
+              style: GoogleFonts.outfit(
+                fontSize: 11.2,
+                color: const Color(0xFFFBBF24),
+              ),
+            ),
+          ],
+        ] else if (_claimStep == 2) ...[
+          Text(
+            'Add Emergency (ICE) Contact',
+            style: GoogleFonts.outfit(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'In an accident or urgent road emergency, passersby can reach a family member in 1 tap. Fill in the details below (or switch off to skip).',
+            style: GoogleFonts.outfit(
+              fontSize: 12.2,
+              height: 1.4,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          IceContactEditor(
+            showIce: _showIce,
+            onToggleShowIce: (v) => setState(() {
+              _showIce = v;
+              if (_claimError != null) _claimError = null;
+            }),
+            nameController: _iceNameCtrl,
+            phoneController: _icePhoneCtrl,
+            driverPhone: _phoneCtrl.text,
+            suggestions: collectIceSuggestions(
+              _myTags,
+              currentDriverPhone: _phoneCtrl.text,
+            ),
+            onChanged: () => setState(() {
+              if (_claimError != null) _claimError = null;
+            }),
+          ),
+        ] else ...[
+          Text(
+            'Choose Privacy for Your Sticker',
+            style: GoogleFonts.outfit(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'You can toggle Privacy Shield ON or OFF anytime from your dashboard.',
+            style: GoogleFonts.outfit(
+              fontSize: 12.2,
+              height: 1.4,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF09090B)
+                  : theme.colorScheme.onSurface.withValues(alpha: 0.03),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: shieldActive
+                    ? accent.withValues(alpha: 0.45)
+                    : theme.dividerColor,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Privacy Shield (Hide Phone Number)',
+                            style: GoogleFonts.outfit(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            shieldActive
+                                ? 'ON — Your phone number stays 100% hidden. Scanners reach you via masked calls & private alerts.'
+                                : 'OFF (Direct Mode) — Scanners see a direct Call & WhatsApp button with your real number.',
+                            style: GoogleFonts.outfit(
+                              fontSize: 11.2,
+                              height: 1.4,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Switch.adaptive(
+                      value: shieldActive,
+                      activeTrackColor: accent,
+                      onChanged: _hasPrivacyShield
+                          ? (v) => setState(() => _privacyMode = v)
+                          : null,
+                    ),
+                  ],
+                ),
+                if (!_hasPrivacyShield) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.09),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: accent.withValues(alpha: 0.30)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Want to hide your phone & WhatsApp number?',
+                          style: GoogleFonts.outfit(
+                            fontSize: 11.8,
+                            fontWeight: FontWeight.w800,
+                            color: accent,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text.rich(
+                          TextSpan(
+                            style: GoogleFonts.outfit(
+                              fontSize: 11.2,
+                              height: 1.4,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                            children: [
+                              const TextSpan(
+                                text: 'Privacy Shield is managed on ',
+                              ),
+                              TextSpan(
+                                text: 'healingmilestones.in/tag',
+                                style: GoogleFonts.outfit(
+                                  fontWeight: FontWeight.w800,
+                                  color: accent,
+                                ),
+                              ),
+                              const TextSpan(
+                                text: ' (web) and syncs automatically here.',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: _refreshingPlan
+                              ? null
+                              : () => _refreshPrivacyPlan(silent: false),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: accent,
+                            side: BorderSide(
+                              color: accent.withValues(alpha: 0.45),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 5,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                          ),
+                          icon: _refreshingPlan
+                              ? SizedBox(
+                                  width: 11,
+                                  height: 11,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: accent,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh_rounded, size: 13),
+                          label: Text(
+                            _refreshingPlan ? 'Checking...' : 'Refresh Status',
+                            style: GoogleFonts.outfit(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (shieldActive && _maskedCallerNumber.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SafeCallerContactCard(
+              callerNumber: _maskedCallerNumber,
+              vcardUrl: _callerVcardUrl,
+            ),
+          ],
+        ],
+
+        if (_claimError != null) ...[
+          const SizedBox(height: 10),
+          Text(
+            _claimError!,
+            style: GoogleFonts.outfit(
+              color: theme.colorScheme.error,
+              fontSize: 12.2,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Row(
+          mainAxisAlignment: _claimStep > 0
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.end,
+          children: [
+            if (_claimStep > 0)
+              OutlinedButton.icon(
+                onPressed: _claiming
+                    ? null
+                    : () => setState(() {
+                          _claimError = null;
+                          _claimStep -= 1;
+                        }),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: theme.colorScheme.onSurfaceVariant,
+                  side: BorderSide(color: theme.dividerColor),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 11,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                ),
+                icon: const Icon(Icons.arrow_back_rounded, size: 15),
+                label: Text(
+                  'Back',
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ElevatedButton(
+              onPressed: _claimStep < 3
+                  ? (_canContinueClaimStep ? _nextClaimStep : null)
+                  : (_claiming ? null : _claimAsNewVehicle),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: onAccent,
+                disabledBackgroundColor: accent.withValues(alpha: 0.35),
+                disabledForegroundColor: onAccent.withValues(alpha: 0.7),
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 22,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(30),
+                ),
+              ),
+              child: _claiming
+                  ? SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: onAccent,
+                      ),
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _claimStep < 3 ? 'Next' : 'Activate Sticker',
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (_claimStep < 3) ...[
+                          const SizedBox(width: 6),
+                          const Icon(Icons.arrow_forward_rounded, size: 15),
+                        ],
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _webStyledInput({
+    required ThemeData theme,
+    required Color accent,
+    required bool isDark,
+    required TextEditingController controller,
+    required String label,
+    required String hint,
+    TextCapitalization caps = TextCapitalization.none,
+    TextInputType keyboardType = TextInputType.text,
+    bool mono = false,
+    ValueChanged<String>? onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: GoogleFonts.outfit(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: theme.colorScheme.onSurface.withValues(alpha: 0.85),
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          controller: controller,
+          textCapitalization: caps,
+          keyboardType: keyboardType,
+          onChanged: onChanged,
+          style: mono
+              ? GoogleFonts.robotoMono(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                )
+              : GoogleFonts.outfit(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+          decoration: InputDecoration(
+            hintText: hint,
+            hintStyle: GoogleFonts.outfit(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.35),
+              fontSize: 13.5,
+            ),
+            filled: true,
+            fillColor: isDark
+                ? const Color(0xFF09090B)
+                : theme.colorScheme.onSurface.withValues(alpha: 0.03),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 12,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: theme.dividerColor),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: accent, width: 1.3),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1109,6 +1976,83 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 44),
         children: [
+          if (_activationBanner != null) ...[
+            Container(
+              margin: const EdgeInsets.only(bottom: 14),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: const Color(0xFF22C55E).withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: const Color(0xFF22C55E).withValues(alpha: 0.4),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: Color(0xFF22C55E),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Sticker Activated!',
+                          style: GoogleFonts.outfit(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF22C55E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    _activationBanner!,
+                    style: GoogleFonts.outfit(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        if (context.canPop()) {
+                          context.pop(true);
+                        } else {
+                          _openManageVehicles();
+                        }
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF22C55E),
+                        foregroundColor: Colors.black,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      child: Text(
+                        'Go to My Vehicles',
+                        style: GoogleFonts.outfit(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+
           // Luxury Pass Hero Card (Healing Milestones OLED / Editorial aesthetic)
           Container(
             padding: const EdgeInsets.all(22),
@@ -1228,7 +2172,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                           const SizedBox(height: 3),
                           Text(
                             'Tag ID · $_cleanCode',
-                            style: GoogleFonts.lora(
+                            style: GoogleFonts.outfit(
                               fontSize: 12.5,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -1260,7 +2204,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                         Expanded(
                           child: Text(
                             'Owner is in Do Not Disturb mode right now. Calls and alerts are temporarily paused.',
-                            style: GoogleFonts.lora(
+                            style: GoogleFonts.outfit(
                               fontSize: 12.5,
                               height: 1.45,
                             ),
@@ -1333,7 +2277,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                       child: Text(
                         'Direct phone calls are private on this tag. Use Quick Alert below to notify the owner instantly.',
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.lora(
+                        style: GoogleFonts.outfit(
                           fontSize: 12.5,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -1389,7 +2333,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                   const SizedBox(height: 3),
                   Text(
                     'Notify the owner without revealing your phone number.',
-                    style: GoogleFonts.lora(
+                    style: GoogleFonts.outfit(
                       fontSize: 12.5,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -1594,7 +2538,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                   const SizedBox(height: 6),
                   Text(
                     'Please call this family contact only in a genuine accident or medical emergency — use the parking alerts above for routine issues.',
-                    style: GoogleFonts.lora(
+                    style: GoogleFonts.outfit(
                       fontSize: 11.5,
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -1651,7 +2595,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
                     const SizedBox(height: 10),
                     Text(
                       'Masked emergency calling is currently unavailable — use Quick Alert above.',
-                      style: GoogleFonts.lora(
+                      style: GoogleFonts.outfit(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -1673,6 +2617,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
     required String hint,
     TextCapitalization caps = TextCapitalization.none,
     TextInputType keyboardType = TextInputType.text,
+    ValueChanged<String>? onChanged,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -1697,6 +2642,7 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen> {
             controller: controller,
             textCapitalization: caps,
             keyboardType: keyboardType,
+            onChanged: onChanged,
             style: GoogleFonts.outfit(
               fontSize: 14.5,
               fontWeight: FontWeight.w600,
@@ -1741,7 +2687,9 @@ class _WhatsAppPainter extends CustomPainter {
 
     // Speech bubble circle + bottom-left tail
     final bubble = Path()
-      ..addOval(Rect.fromCircle(center: Offset(12 * s, 11.5 * s), radius: 10.2 * s))
+      ..addOval(
+        Rect.fromCircle(center: Offset(12 * s, 11.5 * s), radius: 10.2 * s),
+      )
       ..moveTo(4.6 * s, 17.6 * s)
       ..lineTo(2.4 * s, 22.0 * s)
       ..lineTo(7.3 * s, 20.4 * s)

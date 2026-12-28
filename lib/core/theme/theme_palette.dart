@@ -169,6 +169,49 @@ class ThemePalette {
     accentSecondary: Color(0xFFA1A1A6),
   );
 
+  /// Metallic 3-stop sheen gradient for primary CTA buttons & FABs.
+  /// Matches the signature luxury gold gradient on Golden Dark/Light and
+  /// generates a harmonious metallic sheen for every other theme palette.
+  LinearGradient get primaryButtonGradient {
+    if (type == AppThemeType.goldenDark) {
+      return const LinearGradient(
+        colors: [
+          Color(0xFFD4AF37),
+          Color(0xFFF3D878),
+          Color(0xFFC89B2B),
+        ],
+      );
+    }
+    if (type == AppThemeType.goldenLight) {
+      return const LinearGradient(
+        colors: [
+          Color(0xFFC99028),
+          Color(0xFFEBC962),
+          Color(0xFFB87E1E),
+        ],
+      );
+    }
+    if (type == AppThemeType.greyscaleLight) {
+      return const LinearGradient(
+        colors: [
+          Color(0xFF1C1C1E),
+          Color(0xFF3A3A3C),
+          Color(0xFF000000),
+        ],
+      );
+    }
+    final hsl = HSLColor.fromColor(accentPrimary);
+    final highlight = hsl
+        .withLightness((hsl.lightness + 0.12).clamp(0.0, 0.92))
+        .toColor();
+    final deep = hsl
+        .withLightness((hsl.lightness - 0.07).clamp(0.08, 1.0))
+        .toColor();
+    return LinearGradient(
+      colors: [accentPrimary, highlight, deep],
+    );
+  }
+
   static const List<ThemePalette> allThemes = [
     goldenDark,
     lavenderDark,

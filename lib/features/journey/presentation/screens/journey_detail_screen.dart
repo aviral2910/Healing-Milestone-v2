@@ -14,6 +14,7 @@ import '../widgets/timeline_node.dart';
 import '../widgets/log_milestone_overlay.dart';
 import '../widgets/complete_journey_overlay.dart';
 import '../widgets/reopen_journey_overlay.dart';
+import 'package:healing_milestones/shared/widgets/app_gradient_fab.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
 class JourneyDetailScreen extends ConsumerStatefulWidget {
@@ -410,7 +411,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
             );
           }
           
-          return FloatingActionButton.extended(
+          return AppGradientFab(
             onPressed: () {
               final authState = ref.read(authProvider).value;
               if (authState?.status != AuthStatus.authenticated) {
@@ -433,13 +434,10 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
               }
               LogMilestoneOverlay.show(context, journeyId: widget.journeyId);
             },
-            elevation: 8,
-            backgroundColor: theme.colorScheme.primary,
-            foregroundColor: theme.colorScheme.onPrimary,
             icon: const Icon(Icons.add_rounded),
             label: const Text(
               'Log Step',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
           );
         },

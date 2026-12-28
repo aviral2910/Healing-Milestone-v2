@@ -577,8 +577,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 onTap: hasPhone
                     ? null
                     : () {
-                        // Navigate to phone auth screen to link
-                        context.push(AppRoutes.phoneAuth);
+                        // Navigate to phone auth screen in link mode
+                        context.push('${AppRoutes.phoneAuth}?mode=link');
                       },
               ),
               const SizedBox(height: 16),

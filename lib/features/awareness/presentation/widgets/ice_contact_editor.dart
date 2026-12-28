@@ -29,6 +29,19 @@ bool areIcePhonesSame(String? driverPhone, String? icePhone) {
   return a.isNotEmpty && b.isNotEmpty && a == b;
 }
 
+bool isIceConfigValid({
+  required bool showIce,
+  required String name,
+  required String phone,
+  required String driverPhone,
+}) {
+  if (!showIce) return true;
+  if (name.trim().isEmpty) return false;
+  if (normalizeIcePhoneTail(phone).length < 10) return false;
+  if (areIcePhonesSame(driverPhone, phone)) return false;
+  return true;
+}
+
 /// Collect unique Emergency (ICE) contact suggestions from:
 /// 1. Saved ICE contacts on other vehicles in this account.
 /// 2. Other vehicles' driver numbers (e.g. "Dad's Car", "Garud")
@@ -122,6 +135,10 @@ class IceContactEditor extends StatelessWidget {
     final primary = theme.colorScheme.primary;
     final errColor = theme.colorScheme.error;
     final isConflict = areIcePhonesSame(driverPhone, phoneController.text);
+    final isIncomplete = showIce &&
+        !isConflict &&
+        (nameController.text.trim().isEmpty ||
+            normalizeIcePhoneTail(phoneController.text).length < 10);
     final currentTail = normalizeIcePhoneTail(phoneController.text);
 
     return Container(
@@ -130,7 +147,11 @@ class IceContactEditor extends StatelessWidget {
         color: theme.colorScheme.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isConflict ? errColor : theme.dividerColor,
+          color: isConflict
+              ? errColor
+              : (showIce
+                  ? errColor.withValues(alpha: 0.35)
+                  : theme.dividerColor),
         ),
       ),
       child: Column(
@@ -320,7 +341,7 @@ class IceContactEditor extends StatelessWidget {
                       ],
                       _fieldBox(
                         theme: theme,
-                        label: 'CONTACT NAME',
+                        label: 'FAMILY / CONTACT NAME *',
                         hint: 'e.g. Dad, Mom, Spouse',
                         controller: nameController,
                         onChanged: (_) => onChanged(),
@@ -328,13 +349,25 @@ class IceContactEditor extends StatelessWidget {
                       const SizedBox(height: 10),
                       _fieldBox(
                         theme: theme,
-                        label: 'EMERGENCY PHONE NUMBER',
+                        label: 'EMERGENCY PHONE *',
                         hint: '10-digit family number',
                         controller: phoneController,
                         keyboardType: TextInputType.phone,
                         hasError: isConflict,
                         onChanged: (_) => onChanged(),
                       ),
+                      if (isIncomplete) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Enter both emergency contact name and a valid 10-digit phone number to continue (or turn off the toggle above to skip).',
+                          style: GoogleFonts.outfit(
+                            color: primary,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
                       if (isConflict) ...[
                         const SizedBox(height: 8),
                         Container(

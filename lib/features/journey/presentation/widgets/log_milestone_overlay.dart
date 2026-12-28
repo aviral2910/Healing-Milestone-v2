@@ -543,6 +543,7 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                         const SizedBox(height: 16),
                         TextField(
                           controller: _contentController,
+                          onChanged: (_) => setState(() {}),
                           maxLines: 6,
                           minLines: 3,
                           style: theme.textTheme.bodyLarge?.copyWith(
@@ -809,9 +810,14 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                           width: double.infinity,
                           child: Consumer(
                             builder: (context, ref, child) {
+                              final canSubmit =
+                                  !(isDoctor
+                                      ? _selectedTag == null
+                                      : _selectedEmotion == null) &&
+                                  !_isSubmitting &&
+                                  _contentController.text.trim().isNotEmpty;
                               return FilledButton(
-                                onPressed:
-                                    (isDoctor ? _selectedTag == null : _selectedEmotion == null) || _isSubmitting || _contentController.text.trim().isEmpty
+                                onPressed: !canSubmit
                                     ? null
                                     : () async {
                                         setState(() => _isSubmitting = true);
@@ -925,18 +931,25 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                                         }
                                       },
                                 style: FilledButton.styleFrom(
-                                  backgroundColor: primaryGlow,
-                                  foregroundColor: Colors.white,
+                                  backgroundColor: theme.colorScheme.primary,
+                                  foregroundColor: theme.colorScheme.onPrimary,
+                                  disabledBackgroundColor: theme
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: isDark ? 0.12 : 0.10),
+                                  disabledForegroundColor: theme
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.36),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 20,
                                   ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(24),
                                   ),
-                                  elevation: _selectedEmotion == null ? 0 : 8,
-                                  shadowColor: primaryGlow.withValues(
-                                    alpha: 0.4,
-                                  ),
+                                  elevation: canSubmit ? 8 : 0,
+                                  shadowColor: theme.colorScheme.primary
+                                      .withValues(alpha: 0.35),
                                 ),
                                 child: _isSubmitting
                                     ? const SizedBox(
@@ -951,8 +964,8 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                                                   ? 'Log Step'
                                                   : 'Post Check-In'),
                                         style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w600,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
                                           letterSpacing: 0.2,
                                         ),
                                       ),

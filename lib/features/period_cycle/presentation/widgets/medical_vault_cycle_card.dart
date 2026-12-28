@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../providers/period_cycle_provider.dart';
 import '../screens/period_cycle_screen.dart';
 
@@ -117,7 +118,7 @@ class MedicalVaultCycleCard extends ConsumerWidget {
                       const SizedBox(height: 2),
                       Text(
                         statusText,
-                        style: GoogleFonts.lora(
+                        style: GoogleFonts.outfit(
                           fontSize: 12,
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -131,7 +132,7 @@ class MedicalVaultCycleCard extends ConsumerWidget {
                     vertical: 7,
                   ),
                   decoration: BoxDecoration(
-                    color: accent,
+                    gradient: AppTheme.primaryGradient(context),
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: Text(

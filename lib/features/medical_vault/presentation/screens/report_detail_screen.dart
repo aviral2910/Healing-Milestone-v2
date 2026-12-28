@@ -13,6 +13,7 @@ import '../../data/models/medical_vault_models.dart';
 import '../../data/models/biomarker_model.dart';
 import '../providers/medical_vault_providers.dart';
 import '../../../../core/services/ai_access_service.dart';
+import '../../../../shared/widgets/app_gradient_fab.dart';
 
 class ReportDetailScreen extends ConsumerStatefulWidget {
   final MedicalRecord report;
@@ -411,7 +412,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
         ),
         floatingActionButton: _isExtracting
             ? null
-            : FloatingActionButton.extended(
+            : AppGradientFab(
                 onPressed: () =>
                     AddBiomarkerBottomSheet.show(context, _addMetricManually),
                 icon: const Icon(Icons.add),

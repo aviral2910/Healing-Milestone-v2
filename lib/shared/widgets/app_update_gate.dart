@@ -251,7 +251,7 @@ class _AppUpdateGateState extends ConsumerState<AppUpdateGate>
                                 const SizedBox(height: 14),
                                 Text(
                                   _updateInfo.message,
-                                  style: GoogleFonts.lora(
+                                  style: GoogleFonts.outfit(
                                     fontSize: 13.5,
                                     color: onSurfaceVariant,
                                     height: 1.5,

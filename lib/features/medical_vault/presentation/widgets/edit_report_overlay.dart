@@ -883,13 +883,25 @@ String _toTitleCase(String text) {
                           child: FilledButton(
                             style: FilledButton.styleFrom(
                               backgroundColor: primaryGlow,
-                              foregroundColor: Colors.white,
+                              foregroundColor: theme.colorScheme.onPrimary,
+                              disabledBackgroundColor: theme
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(
+                                    alpha: theme.brightness == Brightness.dark
+                                        ? 0.12
+                                        : 0.10,
+                                  ),
+                              disabledForegroundColor: theme
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.36),
                               padding: const EdgeInsets.symmetric(vertical: 20),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(24),
                               ),
-                              elevation: 8,
-                              shadowColor: primaryGlow.withValues(alpha: 0.4),
+                              elevation: _isUploading ? 0 : 8,
+                              shadowColor: primaryGlow.withValues(alpha: 0.35),
                             ),
                             onPressed: _isUploading ? null : _submit,
                             child: _isUploading 

@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:healing_milestones/core/models/story_model.dart';
+import 'package:healing_milestones/core/theme/app_theme.dart';
 import 'package:healing_milestones/core/models/user_model.dart';
 import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/presentation/widgets/verified_story_badge.dart';
@@ -62,7 +63,7 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = AppTheme.storyTheme(context);
     final userAsync = widget.story.author != null
         ? AsyncData<UserModel?>(widget.story.author)
         : ref.watch(userByIdProvider(widget.story.authorId));
@@ -80,7 +81,9 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
             ? widget.story.imageAssets.first
             : null);
 
-    return GestureDetector(
+    return Theme(
+      data: theme,
+      child: GestureDetector(
       onTapDown: (_) => _controller.forward(),
       onTapUp: (_) {
         _controller.reverse();
@@ -362,6 +365,7 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
           ),
         ),
       ),
+    ),
     );
   }
 

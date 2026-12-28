@@ -279,6 +279,7 @@ String _toTitleCase(String text) {
                         const SizedBox(height: 12),
                         TextField(
                           controller: _titleController,
+                          onChanged: (_) => setState(() {}),
                           maxLength: 25,
                           autofocus:
                               !isEditing, // Focus instantly so they find it
@@ -490,8 +491,10 @@ String _toTitleCase(String text) {
                           width: double.infinity,
                           child: Consumer(
                             builder: (context, ref, child) {
+                              final canSubmit = !_isSubmitting &&
+                                  _titleController.text.trim().isNotEmpty;
                               return FilledButton(
-                                onPressed: _isSubmitting
+                                onPressed: !canSubmit
                                     ? null
                                     : () async {
                                         if (_titleController.text
@@ -546,15 +549,25 @@ String _toTitleCase(String text) {
                                         }
                                       },
                                 style: FilledButton.styleFrom(
+                                  backgroundColor: theme.colorScheme.primary,
+                                  foregroundColor: theme.colorScheme.onPrimary,
+                                  disabledBackgroundColor: theme
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: isDark ? 0.12 : 0.10),
+                                  disabledForegroundColor: theme
+                                      .colorScheme
+                                      .onSurface
+                                      .withValues(alpha: 0.36),
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 20,
                                   ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(24),
                                   ),
-                                  elevation: 8,
+                                  elevation: canSubmit ? 8 : 0,
                                   shadowColor: theme.colorScheme.primary
-                                      .withValues(alpha: 0.4),
+                                      .withValues(alpha: 0.35),
                                 ),
                                 child: _isSubmitting
                                     ? const SizedBox(
@@ -567,8 +580,8 @@ String _toTitleCase(String text) {
                                             ? 'Save Changes'
                                             : 'Create Journey',
                                         style: const TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w600,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
                                           letterSpacing: 0.2,
                                         ),
                                       ),

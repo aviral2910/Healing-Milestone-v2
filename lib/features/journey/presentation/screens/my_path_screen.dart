@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/widgets/shared_headers.dart';
 import '../../../../main.dart';
+import '../../../../shared/widgets/app_gradient_fab.dart';
 import '../../../../shared/widgets/app_loader.dart';
 import '../../../auth/data/auth_provider.dart';
 import '../../../medical_vault/data/models/medical_vault_models.dart';
@@ -650,13 +651,10 @@ class MyPathScreen extends ConsumerWidget {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: AppGradientFab(
         onPressed: () {
           LogMilestoneOverlay.show(context);
         },
-        elevation: 8,
-        backgroundColor: primary,
-        foregroundColor: theme.colorScheme.onPrimary,
         icon: const Icon(Icons.add_rounded),
         label: const Text(
           'Check In',

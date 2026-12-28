@@ -189,6 +189,7 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
   Future<void> verifyPhoneNumber(
     String phoneNumber, {
     required Function() onCodeSent,
+    void Function(Exception e)? onVerificationFailed,
   }) async {
     try {
       await _authRepository.verifyPhoneNumber(
@@ -206,7 +207,11 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
           onCodeSent();
         },
         verificationFailed: (Exception e) {
-          state = AsyncError(e, StackTrace.current);
+          if (onVerificationFailed != null) {
+            onVerificationFailed(e);
+          } else {
+            state = AsyncError(e, StackTrace.current);
+          }
         },
         codeAutoRetrievalTimeout: (String verificationId) {
           _activeVerificationId = verificationId;
@@ -272,11 +277,9 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
     final verificationId =
         currentState?.verificationId ?? _activeVerificationId;
     if (verificationId == null) {
-      state = AsyncError(
-        Exception("Verification ID not found. Please try sending OTP again."),
-        StackTrace.current,
+      throw Exception(
+        "Verification ID not found. Please try sending OTP again.",
       );
-      return;
     }
 
     try {

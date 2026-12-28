@@ -183,7 +183,7 @@ class _ReportContentSheetState extends ConsumerState<_ReportContentSheet> {
                 const SizedBox(height: 4),
                 Text(
                   'Select a reason so our moderation team can review this.',
-                  style: GoogleFonts.lora(
+                  style: GoogleFonts.outfit(
                     fontSize: 12.5,
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -385,7 +385,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                         Text(
                           'Users you block from stories, comments, profiles, or chats will appear here.',
                           textAlign: TextAlign.center,
-                          style: GoogleFonts.lora(
+                          style: GoogleFonts.outfit(
                             fontSize: 13,
                             color: theme.colorScheme.onSurfaceVariant,
                           ),

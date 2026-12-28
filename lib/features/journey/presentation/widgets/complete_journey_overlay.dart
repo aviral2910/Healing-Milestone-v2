@@ -259,13 +259,25 @@ class _CompleteJourneyOverlayState extends ConsumerState<CompleteJourneyOverlay>
                             onPressed: _isSubmitting ? null : _submit,
                             style: FilledButton.styleFrom(
                               backgroundColor: primaryGlow,
-                              foregroundColor: Colors.white,
+                              foregroundColor: theme.colorScheme.onPrimary,
+                              disabledBackgroundColor: theme
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(
+                                    alpha: theme.brightness == Brightness.dark
+                                        ? 0.12
+                                        : 0.10,
+                                  ),
+                              disabledForegroundColor: theme
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.36),
                               padding: const EdgeInsets.symmetric(vertical: 20),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(24),
                               ),
-                              elevation: 8,
-                              shadowColor: primaryGlow.withValues(alpha: 0.4),
+                              elevation: _isSubmitting ? 0 : 8,
+                              shadowColor: primaryGlow.withValues(alpha: 0.35),
                             ),
                             child: _isSubmitting
                                 ? const SizedBox(
@@ -276,8 +288,8 @@ class _CompleteJourneyOverlayState extends ConsumerState<CompleteJourneyOverlay>
                                 : const Text(
                                     'Complete Journey',
                                     style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w600,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800,
                                       letterSpacing: 0.2,
                                     ),
                                   ),

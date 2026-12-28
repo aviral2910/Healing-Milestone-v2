@@ -190,9 +190,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         return AppRoutes.login;
       }
 
+      final isLinkingPhone = state.uri.queryParameters['mode'] == 'link' &&
+          (state.matchedLocation == AppRoutes.phoneAuth ||
+              state.matchedLocation == AppRoutes.verifyOtp);
+
       final isAuthScreen = state.matchedLocation == AppRoutes.login ||
-          state.matchedLocation == AppRoutes.phoneAuth ||
-          state.matchedLocation == AppRoutes.verifyOtp;
+          ((state.matchedLocation == AppRoutes.phoneAuth ||
+                  state.matchedLocation == AppRoutes.verifyOtp) &&
+              !isLinkingPhone);
 
       if (isAuth && isAuthScreen) {
         return AppRoutes.ascensionTransition;
@@ -283,11 +288,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.phoneAuth,
-        builder: (context, state) => const PhoneAuthScreen(),
+        builder: (context, state) => PhoneAuthScreen(
+          isLinking: state.uri.queryParameters['mode'] == 'link',
+        ),
       ),
       GoRoute(
         path: AppRoutes.verifyOtp,
-        builder: (context, state) => const OtpVerificationScreen(),
+        builder: (context, state) => OtpVerificationScreen(
+          isLinking: state.uri.queryParameters['mode'] == 'link',
+        ),
       ),
       GoRoute(
         path: AppRoutes.interestSelection,

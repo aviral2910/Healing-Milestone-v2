@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import '../../../../core/theme/app_theme.dart';
 
 class PostDisplayWidget extends HookConsumerWidget {
   final String content;
@@ -15,14 +16,15 @@ class PostDisplayWidget extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final storyTextTheme = AppTheme.storyTheme(context).textTheme;
     return Container(
       padding: const EdgeInsets.all(16.0),
       child: Text(
         content,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+        style: storyTextTheme.bodyLarge?.copyWith(
           fontSize: 16 * textScaleFactor,
           fontWeight: FontWeight.w400,
-          color: Theme.of(context).textTheme.bodyLarge?.color?.withValues(alpha: textOpacity),
+          color: storyTextTheme.bodyLarge?.color?.withValues(alpha: textOpacity),
         ),
       ),
     );

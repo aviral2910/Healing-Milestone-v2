@@ -13,6 +13,104 @@ class AppTheme {
   static const Color accentPrimary = Color(0xFFD4AF37);
   static const Color accentSecondary = Color(0xFF878681);
 
+  static const LinearGradient goldButtonGradient = LinearGradient(
+    colors: [
+      Color(0xFFD4AF37),
+      Color(0xFFF3D878),
+      Color(0xFFC89B2B),
+    ],
+  );
+
+  /// Returns the signature metallic primary button gradient for the active theme.
+  static LinearGradient primaryGradient(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final argb = primary.toARGB32();
+    if (argb == ThemePalette.goldenDark.accentPrimary.toARGB32()) {
+      return ThemePalette.goldenDark.primaryButtonGradient;
+    }
+    if (argb == ThemePalette.goldenLight.accentPrimary.toARGB32()) {
+      return ThemePalette.goldenLight.primaryButtonGradient;
+    }
+    if (argb == ThemePalette.eyeCareLight.accentPrimary.toARGB32()) {
+      return ThemePalette.eyeCareLight.primaryButtonGradient;
+    }
+    final hsl = HSLColor.fromColor(primary);
+    final highlight = hsl
+        .withLightness((hsl.lightness + 0.12).clamp(0.0, 0.92))
+        .toColor();
+    final deep = hsl
+        .withLightness((hsl.lightness - 0.07).clamp(0.08, 1.0))
+        .toColor();
+    return LinearGradient(colors: [primary, highlight, deep]);
+  }
+
+  static bool _isPrimarySolidColor(Color? bg, Color primary) {
+    if (bg == null) return false;
+    // Skip translucent fills (tinted buttons, disabled states, etc.)
+    if ((bg.a * 255).round() < 245) return false;
+    final argb = bg.toARGB32();
+    if (argb == primary.toARGB32()) return true;
+    const legacyGold = <int>{0xFFD4AF37, 0xFFD49A37, 0xFFE5C158};
+    return legacyGold.contains(argb);
+  }
+
+  static ButtonLayerBuilder _primaryGradientBackgroundBuilder(
+    ThemePalette palette,
+  ) {
+    return (BuildContext context, Set<WidgetState> states, Widget? child) {
+      if (states.contains(WidgetState.disabled) || child == null) {
+        return child ?? const SizedBox.shrink();
+      }
+      return Builder(
+        builder: (matCtx) {
+          final mat = Material.maybeOf(matCtx);
+          final bgColor = mat?.color;
+          if (!_isPrimarySolidColor(bgColor, palette.accentPrimary)) {
+            return child;
+          }
+          final matWidget = matCtx.findAncestorWidgetOfExactType<Material>();
+          final rawShape = matWidget?.shape ?? const StadiumBorder();
+          final fillShape = rawShape is OutlinedBorder
+              ? rawShape.copyWith(side: BorderSide.none)
+              : rawShape;
+          return Ink(
+            decoration: ShapeDecoration(
+              shape: fillShape,
+              gradient: palette.primaryButtonGradient,
+            ),
+            child: child,
+          );
+        },
+      );
+    };
+  }
+
+  /// Restores the editorial Lora serif body typography for the Story section
+  /// (cards, swipe deck, reader, and story editor) while the rest of the app
+  /// uses clean Outfit typography.
+  static ThemeData storyTheme(BuildContext context) {
+    final base = Theme.of(context);
+    return base.copyWith(
+      textTheme: base.textTheme.copyWith(
+        bodyLarge: GoogleFonts.lora(
+          textStyle: base.textTheme.bodyLarge?.copyWith(
+            height: 1.7,
+            letterSpacing: 0.2,
+          ),
+        ),
+        bodyMedium: GoogleFonts.lora(
+          textStyle: base.textTheme.bodyMedium?.copyWith(
+            height: 1.7,
+            letterSpacing: 0.1,
+          ),
+        ),
+        bodySmall: GoogleFonts.lora(
+          textStyle: base.textTheme.bodySmall?.copyWith(height: 1.5),
+        ),
+      ),
+    );
+  }
+
   static ThemeData getThemeData(ThemePalette palette) {
     final baseTextTheme = GoogleFonts.outfitTextTheme(palette.isDark
         ? ThemeData.dark().textTheme
@@ -55,26 +153,26 @@ class AppTheme {
           letterSpacing: -1.0,
           height: 1.1,
         )),
-        bodyLarge: GoogleFonts.lora(
+        bodyLarge: GoogleFonts.outfit(
           textStyle: TextStyle(
             color: palette.textPrimary,
-            height: 1.7,
+            height: 1.55,
             fontSize: 16,
-            letterSpacing: 0.2,
-          ),
-        ),
-        bodyMedium: GoogleFonts.lora(
-          textStyle: TextStyle(
-            color: palette.textPrimary,
-            height: 1.7,
-            fontSize: 14,
             letterSpacing: 0.1,
           ),
         ),
-        bodySmall: GoogleFonts.lora(
+        bodyMedium: GoogleFonts.outfit(
+          textStyle: TextStyle(
+            color: palette.textPrimary,
+            height: 1.5,
+            fontSize: 14,
+            letterSpacing: 0.05,
+          ),
+        ),
+        bodySmall: GoogleFonts.outfit(
           textStyle: TextStyle(
             color: palette.textSecondary,
-            height: 1.5,
+            height: 1.45,
             fontSize: 12,
           ),
         ),
@@ -122,6 +220,18 @@ class AppTheme {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 24),
+        ).copyWith(
+          backgroundBuilder: _primaryGradientBackgroundBuilder(palette),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: ButtonStyle(
+          backgroundBuilder: _primaryGradientBackgroundBuilder(palette),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: ButtonStyle(
+          backgroundBuilder: _primaryGradientBackgroundBuilder(palette),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(

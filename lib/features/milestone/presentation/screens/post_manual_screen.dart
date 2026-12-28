@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/theme/app_theme.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_routes.dart';
@@ -48,12 +49,14 @@ class _PostManualScreenState extends ConsumerState<PostManualScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = AppTheme.storyTheme(context);
     final state = ref.watch(postCreationControllerProvider);
     final isEditing = state.isEditing || state.draftId != null;
     final isReadyToProceed = _contentController.text.trim().isNotEmpty;
 
-    return Scaffold(
+    return Theme(
+      data: theme,
+      child: Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -154,6 +157,7 @@ class _PostManualScreenState extends ConsumerState<PostManualScreen> {
       body: SafeArea(
         child: _buildManualEditor(theme),
       ),
+    ),
     );
   }
 

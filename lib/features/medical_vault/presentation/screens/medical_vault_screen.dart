@@ -11,6 +11,7 @@ import '../providers/medical_vault_providers.dart';
 import '../../../../core/providers/feature_onboarding_provider.dart';
 import '../../../../core/services/ai_access_service.dart';
 import '../../data/repositories/medical_vault_repository.dart';
+import '../../../../shared/widgets/app_gradient_fab.dart';
 import '../../../../shared/widgets/feature_onboarding_screen.dart';
 import '../../../period_cycle/presentation/providers/period_cycle_provider.dart';
 import '../../../period_cycle/presentation/screens/period_cycle_screen.dart';
@@ -140,16 +141,12 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: AppGradientFab(
         onPressed: () => UploadReportOverlay.show(context),
-        backgroundColor: theme.colorScheme.primary,
-        icon: Icon(Icons.add, color: theme.colorScheme.onPrimary),
-        label: Text(
+        icon: const Icon(Icons.add),
+        label: const Text(
           'Add Report',
-          style: TextStyle(
-            color: theme.colorScheme.onPrimary,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: TrendsTab(

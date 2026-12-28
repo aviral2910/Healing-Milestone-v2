@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'package:uuid/uuid.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../core/models/user_model.dart';
 import '../../../../core/models/story_model.dart';
 import '../../../../features/auth/data/auth_provider.dart';
@@ -498,7 +499,10 @@ String _toTitleCase(String text) {
             child: Container(
               height: 56,
               decoration: BoxDecoration(
-                color: theme.colorScheme.primary,
+                gradient: _isUploading ? null : AppTheme.primaryGradient(context),
+                color: _isUploading
+                    ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                    : null,
                 borderRadius: BorderRadius.circular(28),
               ),
               child: ElevatedButton(

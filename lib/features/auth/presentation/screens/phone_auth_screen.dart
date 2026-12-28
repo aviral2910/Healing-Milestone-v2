@@ -7,7 +7,9 @@ import '../../data/auth_provider.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
 class PhoneAuthScreen extends ConsumerStatefulWidget {
-  const PhoneAuthScreen({Key? key}) : super(key: key);
+  final bool isLinking;
+
+  const PhoneAuthScreen({Key? key, this.isLinking = false}) : super(key: key);
 
   @override
   ConsumerState<PhoneAuthScreen> createState() => _PhoneAuthScreenState();
@@ -49,14 +51,40 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
         onCodeSent: () {
           if (mounted) {
             setState(() => _isLoading = false);
-            context.push(AppRoutes.verifyOtp);
+            context.push(
+              widget.isLinking
+                  ? '${AppRoutes.verifyOtp}?mode=link'
+                  : AppRoutes.verifyOtp,
+            );
+          }
+        },
+        onVerificationFailed: (e) {
+          if (mounted) {
+            final cleaned = e
+                .toString()
+                .replaceAll(RegExp(r'^Exception:\s*'), '')
+                .replaceAll(RegExp(r'\[[^\]]+\]\s*'), '')
+                .trim();
+            setState(() {
+              _error = cleaned.isEmpty
+                  ? 'Could not send verification code. Please try again.'
+                  : cleaned;
+              _isLoading = false;
+            });
           }
         },
       );
     } catch (e) {
       if (mounted) {
+        final cleaned = e
+            .toString()
+            .replaceAll(RegExp(r'^Exception:\s*'), '')
+            .replaceAll(RegExp(r'\[[^\]]+\]\s*'), '')
+            .trim();
         setState(() {
-          _error = e.toString();
+          _error = cleaned.isEmpty
+              ? 'Could not send verification code. Please try again.'
+              : cleaned;
           _isLoading = false;
         });
       }
@@ -110,7 +138,9 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                     ),
                     const SizedBox(height: 32),
                     Text(
-                      'Continue with Phone',
+                      widget.isLinking
+                          ? 'Link Phone Number'
+                          : 'Continue with Phone',
                       style: theme.textTheme.headlineLarge,
                       textAlign: TextAlign.center,
                     ),
@@ -177,6 +207,10 @@ class _PhoneAuthScreenState extends ConsumerState<PhoneAuthScreen> {
                     const SizedBox(height: 32),
                     ElevatedButton(
                       onPressed: _isLoading ? null : _sendOtp,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                      ),
                       child: _isLoading
                           ? SizedBox(
                               height: 24,

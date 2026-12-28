@@ -644,7 +644,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                         const SizedBox(height: 4),
                         Text(
                           subBadge,
-                          style: GoogleFonts.lora(
+                          style: GoogleFonts.outfit(
                             fontSize: 12,
                             fontStyle: FontStyle.italic,
                             color: accent.withValues(alpha: 0.92),
@@ -663,7 +663,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
               child: Text(
                 _phaseInsight(p),
                 textAlign: TextAlign.center,
-                style: GoogleFonts.lora(
+                style: GoogleFonts.outfit(
                   fontSize: 13,
                   height: 1.5,
                   color: theme.colorScheme.onSurfaceVariant,
@@ -972,7 +972,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
               if (!hasLog)
                 Text(
                   'Tap Log Day to record flow, mood, symptoms, or a quick note.',
-                  style: GoogleFonts.lora(
+                  style: GoogleFonts.outfit(
                     fontSize: 12.5,
                     height: 1.45,
                     color: theme.colorScheme.onSurfaceVariant,
@@ -1035,7 +1035,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                         Expanded(
                           child: Text(
                             log.notes!.trim(),
-                            style: GoogleFonts.lora(
+                            style: GoogleFonts.outfit(
                               fontSize: 12.5,
                               height: 1.45,
                               fontStyle: FontStyle.italic,
@@ -1437,7 +1437,7 @@ class _PeriodCycleScreenState extends ConsumerState<PeriodCycleScreen> {
                         _HistoryTab.graph => 'Tap a metric card to compare trends',
                         _HistoryTab.logs => 'Tap any entry to view or edit',
                       },
-                      style: GoogleFonts.lora(
+                      style: GoogleFonts.outfit(
                         fontSize: 12,
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

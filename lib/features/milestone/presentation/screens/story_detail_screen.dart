@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:healing_milestones/core/theme/app_theme.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 import '../../../../shared/widgets/app_loader.dart';
@@ -51,11 +52,13 @@ class StoryDetailScreen extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final storyAsync = ref.watch(storyByIdProvider(milestoneId));
     // Removed currentUser watch
-    final theme = Theme.of(context);
+    final theme = AppTheme.storyTheme(context);
     final mainScrollController = useScrollController();
 
 
-    return storyAsync.when(
+    return Theme(
+      data: theme,
+      child: storyAsync.when(
       loading: () => const Scaffold(body: Center(child: AppLoader())),
       error: (error, stack) =>
           Scaffold(body: Center(child: Text('Error loading story: $error'))),
@@ -904,6 +907,7 @@ class StoryDetailScreen extends HookConsumerWidget {
           ),
         );
       },
+    ),
     );
   }
 }

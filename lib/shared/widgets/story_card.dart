@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/models/story_model.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/presentation/widgets/user_badge.dart';
 import '../../core/presentation/widgets/verified_story_badge.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -60,12 +61,14 @@ class _StoryCardState extends ConsumerState<StoryCard>
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final theme = AppTheme.storyTheme(context);
     final userAsync = widget.story.author != null 
         ? AsyncData<UserModel?>(widget.story.author)
         : ref.watch(userByIdProvider(widget.story.authorId));
 
-    return GestureDetector(
+    return Theme(
+      data: theme,
+      child: GestureDetector(
       onTapDown: (_) => _controller.forward(),
       onTapUp: (_) {
         _controller.reverse();
@@ -377,6 +380,7 @@ class _StoryCardState extends ConsumerState<StoryCard>
           ),
         ),
       ),
+    ),
     );
   }
 }
