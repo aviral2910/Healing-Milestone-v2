@@ -344,12 +344,20 @@ class TimelineNode extends ConsumerWidget {
                     child: Consumer(
                       builder: (context, ref, child) {
                         return PopupMenuButton<String>(
-                          icon: Icon(
-                            Icons.more_vert,
-                            size: 16,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
                           padding: EdgeInsets.zero,
+                          tooltip: 'Options',
+                          child: Padding(
+                            padding: const EdgeInsets.only(
+                              left: 8,
+                              top: 4,
+                              bottom: 4,
+                            ),
+                            child: Icon(
+                              Icons.more_vert_rounded,
+                              size: 18,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                           onSelected: (value) async {
                             if (value == 'edit') {
                               LogMilestoneOverlay.show(
