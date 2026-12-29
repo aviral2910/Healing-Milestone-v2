@@ -17,6 +17,7 @@ import '../../data/models/journey_models.dart';
 import 'package:healing_milestones/shared/widgets/universal_comments_thread.dart';
 import '../../data/providers/journey_providers.dart';
 import 'public_journey_detail_overlay.dart';
+import 'checkin_content_view.dart';
 
 class TogetherFeedCard extends ConsumerStatefulWidget {
   final JourneyMilestoneModel milestone;
@@ -315,6 +316,9 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                 initialIsFollowing: widget.milestone.isFollowing,
               );
             }
+          } else if ((widget.milestone.content?.trim().isNotEmpty ?? false) ||
+              (widget.milestone.audioUrl?.isNotEmpty ?? false)) {
+            CheckInReaderSheet.show(context, milestone: widget.milestone);
           }
         },
         onLongPressStart: (details) {
@@ -689,9 +693,9 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                             widget.milestone.content!.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8.0),
-                            child: Text(
-                              widget.milestone.content!,
-                              style: theme.textTheme.bodyMedium?.copyWith(
+                            child: ExpandableCheckInContent(
+                              milestone: widget.milestone,
+                              textStyle: theme.textTheme.bodyMedium?.copyWith(
                                 color: theme.colorScheme.onSurface,
                                 height: 1.5,
                               ),

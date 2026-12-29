@@ -18,6 +18,7 @@ import '../../data/models/journey_models.dart';
 import '../../data/providers/journey_providers.dart';
 import '../../data/providers/paginated_journey_milestones_provider.dart';
 import '../widgets/tree_history_strip.dart';
+import 'checkin_content_view.dart';
 import 'visibility_picker_sheet.dart';
 
 class LogMilestoneOverlay extends ConsumerStatefulWidget {
@@ -86,6 +87,11 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
   MilestoneVisibility? _selectedJourneyVisibility;
 
   final TextEditingController _contentController = TextEditingController();
+  final List<TextEditingController> _templateControllers = List.generate(
+    3,
+    (_) => TextEditingController(),
+  );
+  bool _useClinicalTemplate = false;
   final FocusNode _noteFocusNode = FocusNode();
   bool _isSubmitting = false;
 
@@ -117,6 +123,11 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
       _areCommentsEnabled = m.areCommentsEnabled;
       if (m.content != null) {
         _contentController.text = m.content!;
+        if (supportsClinicalTemplate(m.professionalTag) &&
+            parseStructuredCheckIn(m.content).isNotEmpty) {
+          _useClinicalTemplate = true;
+          _loadContentIntoTemplate(m.professionalTag!);
+        }
       }
       if (m.audioUrl != null && m.audioUrl!.isNotEmpty) {
         _audioPath = m.audioUrl;
@@ -132,9 +143,68 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
   void dispose() {
     _advanceTimer?.cancel();
     _contentController.dispose();
+    for (final c in _templateControllers) {
+      c.dispose();
+    }
     _noteFocusNode.dispose();
     _audioRecorder.dispose();
     super.dispose();
+  }
+
+  void _syncTemplateToContent() {
+    final tag = _selectedTag;
+    if (tag == null) return;
+    final fields = kClinicalTemplates[tag];
+    if (fields == null) return;
+    _contentController.text = formatClinicalTemplate(
+      fields,
+      _templateControllers.map((c) => c.text).toList(),
+    );
+  }
+
+  void _loadContentIntoTemplate(ProfessionalTag tag) {
+    final fields = kClinicalTemplates[tag];
+    if (fields == null) return;
+    for (final c in _templateControllers) {
+      c.clear();
+    }
+    final raw = _contentController.text.trim();
+    if (raw.isEmpty) return;
+
+    final parsed = parseStructuredCheckIn(raw);
+    if (parsed.isNotEmpty) {
+      for (int i = 0; i < fields.length && i < _templateControllers.length; i++) {
+        final match = parsed.where(
+          (s) => s.heading.toLowerCase() == fields[i].keyLabel.toLowerCase(),
+        );
+        if (match.isNotEmpty) {
+          _templateControllers[i].text = match.first.body;
+        }
+      }
+      // Fallback: if parsed from a different tag's template, preserve bodies positionally
+      if (_templateControllers.every((c) => c.text.isEmpty)) {
+        for (int i = 0; i < parsed.length && i < _templateControllers.length; i++) {
+          _templateControllers[i].text = parsed[i].body;
+        }
+      }
+    } else {
+      // Carry any already-written freeform draft into the first field so nothing is lost
+      _templateControllers[0].text = raw;
+    }
+  }
+
+  void _toggleClinicalTemplate(ProfessionalTag tag) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_useClinicalTemplate) {
+        _syncTemplateToContent();
+        _useClinicalTemplate = false;
+      } else {
+        _loadContentIntoTemplate(tag);
+        _useClinicalTemplate = true;
+        _syncTemplateToContent();
+      }
+    });
   }
 
   void _goToStep(int targetStep, {bool focusNote = false}) {
@@ -1315,7 +1385,16 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                   borderRadius: BorderRadius.circular(22),
                   onTap: () {
                     HapticFeedback.selectionClick();
-                    setState(() => _selectedTag = tag);
+                    setState(() {
+                      _selectedTag = tag;
+                      if (!supportsClinicalTemplate(tag)) {
+                        if (_useClinicalTemplate) {
+                          _useClinicalTemplate = false;
+                        }
+                      } else if (_useClinicalTemplate) {
+                        _loadContentIntoTemplate(tag);
+                      }
+                    });
                     _scheduleAdvanceToComposer();
                   },
                   child: AnimatedContainer(
@@ -1433,6 +1512,13 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
               ? _emotionPrompt(_selectedEmotion!)
               : 'Write what’s on your mind...');
 
+    final bool showTemplateOption =
+        isProMode && supportsClinicalTemplate(_selectedTag);
+    final List<ClinicalTemplateField>? activeTemplateFields =
+        (showTemplateOption && _useClinicalTemplate)
+        ? kClinicalTemplates[_selectedTag!]
+        : null;
+
     return SingleChildScrollView(
       key: key,
       physics: const BouncingScrollPhysics(),
@@ -1440,7 +1526,7 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Selected Mood / Tag context pill (tappable to change) + Tree hint
+          // Selected Mood / Tag context pill (tappable to change) + Template / Tree chip
           Row(
             children: [
               InkWell(
@@ -1484,7 +1570,54 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                 ),
               ),
               const Spacer(),
-              if (watersTreeNow && !isOrg)
+              if (showTemplateOption)
+                InkWell(
+                  onTap: () => _toggleClinicalTemplate(_selectedTag!),
+                  borderRadius: BorderRadius.circular(20),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _useClinicalTemplate
+                          ? primary.withValues(alpha: 0.14)
+                          : theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: _useClinicalTemplate
+                            ? primary.withValues(alpha: 0.5)
+                            : theme.dividerColor.withValues(alpha: 0.24),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _useClinicalTemplate
+                              ? Icons.view_agenda_rounded
+                              : Icons.view_agenda_outlined,
+                          size: 14,
+                          color: _useClinicalTemplate
+                              ? primary
+                              : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          _useClinicalTemplate ? 'Guided' : 'Use template',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: _useClinicalTemplate
+                                ? primary
+                                : theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else if (watersTreeNow && !isOrg)
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -1521,7 +1654,7 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
 
           const SizedBox(height: 16),
 
-          // Thematic Journal / Update surface with inline Voice Note action
+          // Thematic Journal / Update surface with optional Guided Clinical Sections + Voice Note
           Container(
             decoration: BoxDecoration(
               color: theme.colorScheme.surface,
@@ -1534,34 +1667,88 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextField(
-                  controller: _contentController,
-                  focusNode: _noteFocusNode,
-                  onChanged: (_) => setState(() {}),
-                  maxLines: 9,
-                  minLines: 5,
-                  textCapitalization: TextCapitalization.sentences,
-                  style: theme.textTheme.bodyLarge?.copyWith(
-                    height: 1.55,
-                    fontSize: 16,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: contextualPrompt,
-                    hintMaxLines: 3,
-                    hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(
-                        alpha: 0.55,
-                      ),
-                      height: 1.5,
-                      fontSize: 15.5,
+                if (activeTemplateFields != null)
+                  ...List.generate(activeTemplateFields.length, (i) {
+                    final field = activeTemplateFields[i];
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (i > 0) ...[
+                          const SizedBox(height: 12),
+                          Divider(
+                            height: 1,
+                            color: theme.dividerColor.withValues(alpha: 0.14),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        Text(
+                          field.keyLabel.toUpperCase(),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: primary,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.9,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          controller: _templateControllers[i],
+                          focusNode: i == 0 ? _noteFocusNode : null,
+                          onChanged: (_) => setState(_syncTemplateToContent),
+                          maxLines: 6,
+                          minLines: 2,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            height: 1.5,
+                            fontSize: 15.5,
+                          ),
+                          decoration: InputDecoration(
+                            hintText: field.hint,
+                            hintMaxLines: 2,
+                            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.55),
+                              height: 1.45,
+                            ),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
+                        ),
+                      ],
+                    );
+                  })
+                else
+                  TextField(
+                    controller: _contentController,
+                    focusNode: _noteFocusNode,
+                    onChanged: (_) => setState(() {}),
+                    maxLines: 9,
+                    minLines: 5,
+                    textCapitalization: TextCapitalization.sentences,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      height: 1.55,
+                      fontSize: 16,
                     ),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    isDense: true,
-                    contentPadding: EdgeInsets.zero,
+                    decoration: InputDecoration(
+                      hintText: contextualPrompt,
+                      hintMaxLines: 3,
+                      hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.55,
+                        ),
+                        height: 1.5,
+                        fontSize: 15.5,
+                      ),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      isDense: true,
+                      contentPadding: EdgeInsets.zero,
+                    ),
                   ),
-                ),
                 const SizedBox(height: 12),
                 Divider(
                   height: 1,

@@ -10,6 +10,7 @@ import '../../data/providers/journey_providers.dart';
 import '../../data/providers/paginated_journey_milestones_provider.dart';
 import 'package:intl/intl.dart';
 import 'log_milestone_overlay.dart';
+import 'checkin_content_view.dart';
 
 class TimelineNode extends ConsumerWidget {
   final JourneyMilestoneModel milestone;
@@ -476,10 +477,10 @@ class TimelineNode extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            if (milestone.content != null)
-              Text(
-                milestone.content!,
-                style: theme.textTheme.bodyLarge?.copyWith(
+            if (milestone.content != null && milestone.content!.isNotEmpty)
+              ExpandableCheckInContent(
+                milestone: milestone,
+                textStyle: theme.textTheme.bodyLarge?.copyWith(
                   height: 1.5,
                   color: theme.colorScheme.onSurface,
                 ),
