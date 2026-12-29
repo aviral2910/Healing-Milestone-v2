@@ -841,7 +841,7 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                               ),
                             ),
                             child: Icon(
-                              Icons.ios_share_rounded,
+                              Icons.share_outlined,
                               size: 16,
                               color: theme.colorScheme.onSurfaceVariant,
                             ),

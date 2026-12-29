@@ -127,7 +127,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                       ),
               if (_currentVisibility == MilestoneVisibility.public || _currentVisibility == MilestoneVisibility.anonymous)
                 IconButton(
-                  icon: const Icon(Icons.share),
+                  icon: const Icon(Icons.share_outlined),
                   tooltip: 'Share Journey',
                   onPressed: () {
                     showJourneyShareOptions(context, widget.journeyId, widget.title, isMine: widget.isMine);

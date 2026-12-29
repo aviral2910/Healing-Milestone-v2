@@ -239,7 +239,7 @@ class _PublicJourneyDetailOverlayState
                                 authorName: displayAuthor,
                               );
                             },
-                            icon: const Icon(Icons.share, size: 22),
+                            icon: const Icon(Icons.share_outlined, size: 22),
                             padding: EdgeInsets.zero,
                           ),
                         ),

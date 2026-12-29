@@ -780,7 +780,7 @@ class _DirectShareSheetState extends ConsumerState<DirectShareSheet> {
                       children: [
                         _buildActionBtn(
                           context: context,
-                          icon: Icons.ios_share_rounded,
+                          icon: Icons.share_outlined,
                           label: 'Share',
                           accent: true,
                           onTap: () {
