@@ -49,8 +49,8 @@ import '../../features/journey/presentation/screens/journey_detail_screen.dart';
 import '../../features/awareness/presentation/screens/vehicle_qr_screen.dart';
 import '../../features/awareness/presentation/screens/vehicle_tag_scan_screen.dart';
 
-import '../../features/milestone/presentation/widgets/mini_player_overlay.dart';
 
+final GlobalKey<NavigatorState> rootNavigatorKey = GlobalKey<NavigatorState>();
 
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
@@ -97,15 +97,22 @@ class AppRouteObserver extends NavigatorObserver {
   }
 
   void _updateRoute(Route<dynamic> route) {
+    // Dialogs & bottom sheets shouldn't alter the underlying route for MiniPlayerOverlay
+    if (route is PopupRoute) return;
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      String? location = route.settings.name;
-      if (location == null) {
+      String location;
+      if (route.settings is Page) {
         try {
           final router = ref.read(routerProvider);
-          location = router.routerDelegate.currentConfiguration.last.matchedLocation;
-        } catch (e) {
-          location = 'unknown';
+          location = router.routerDelegate.currentConfiguration.uri.path;
+        } catch (_) {
+          location = route.settings.name ?? '/';
         }
+      } else {
+        // Imperative Navigator.push screen (e.g. JourneyDetailScreen, AllCheckinsScreen)
+        final name = route.settings.name;
+        location = (name != null && name.isNotEmpty) ? name : '/pushed';
       }
       ref.read(currentRouteProvider.notifier).updateRoute(location);
     });
@@ -117,6 +124,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.watch(routerNotifierProvider);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     observers: [AppRouteObserver(ref)],
     refreshListenable: notifier,
     initialLocation: AppRoutes.splash,
@@ -206,18 +214,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      ShellRoute(
-        builder: (context, state, child) {
-          return Stack(
-            children: [
-              child,
-              const MiniPlayerOverlay(),
-            ],
-          );
-        },
-        routes: [
-
-
       GoRoute(
         path: '/journey/:id',
         builder: (context, state) {
@@ -519,8 +515,6 @@ final routerProvider = Provider<GoRouter>((ref) {
             data: data,
           );
         },
-      ),
-    ]
       ),
     ],
   );

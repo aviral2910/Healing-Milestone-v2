@@ -8,7 +8,6 @@ import 'package:healing_milestones/core/providers/audio_player_provider.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/core/router/app_router.dart';
 import 'expanded_tts_bar.dart';
-import 'package:go_router/go_router.dart';
 
 class MiniPlayerExpandedNotifier extends Notifier<bool> {
   @override
@@ -27,9 +26,8 @@ class MiniPlayerOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Use GoRouterState to reactively get the current route!
-    final goRouterState = GoRouterState.of(context);
-    final currentRoute = goRouterState.uri.toString();
+    // Reactively track current route via AppRouteObserver (works cleanly on single root Navigator)
+    final currentRoute = ref.watch(currentRouteProvider);
     final isHome = currentRoute == '/' || currentRoute == '/home';
 
     final audioState = ref.watch(audioPlayerProvider);

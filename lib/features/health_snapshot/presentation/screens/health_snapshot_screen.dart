@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/router/app_routes.dart';
 import '../../../../shared/widgets/qr_share_preview.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -179,7 +180,7 @@ class _HealthSnapshotScreenState extends ConsumerState<HealthSnapshotScreen> {
         if (context.canPop()) {
           context.pop();
         } else {
-          context.go('/journey');
+          context.go(AppRoutes.home);
         }
       }
     }
@@ -348,7 +349,7 @@ class _HealthSnapshotScreenState extends ConsumerState<HealthSnapshotScreen> {
                 if (context.canPop()) {
                   context.pop();
                 } else {
-                  context.go('/journey');
+                  context.go(AppRoutes.home);
                 }
               },
             ),
@@ -380,7 +381,7 @@ class _HealthSnapshotScreenState extends ConsumerState<HealthSnapshotScreen> {
                     borderRadius: BorderRadius.circular(16),
                   ),
                   onSelected: (value) {
-                    if (view == null || view.id.isEmpty) return;
+                    if (view.id.isEmpty) return;
                     if (value == 'share') {
                       _openShareSheet(context, view);
                     } else if (value == 'delete') {

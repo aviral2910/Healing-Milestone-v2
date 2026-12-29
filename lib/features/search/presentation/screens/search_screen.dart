@@ -208,7 +208,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
         query.isNotEmpty ||
         _selectedHashtag != null;
 
-    return Scaffold(
+    return PopScope(
+      canPop: _selectedHashtag == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectedHashtag != null) {
+          setState(() => _selectedHashtag = null);
+        }
+      },
+      child: Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: false,
       body: SafeArea(
@@ -358,6 +365,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           ],
         ),
       ),
+    ),
     );
   }
 

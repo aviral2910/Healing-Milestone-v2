@@ -92,6 +92,7 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
     (_) => TextEditingController(),
   );
   bool _useClinicalTemplate = false;
+  bool _userOptedFreeWrite = false;
   final FocusNode _noteFocusNode = FocusNode();
   bool _isSubmitting = false;
 
@@ -199,9 +200,11 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
       if (_useClinicalTemplate) {
         _syncTemplateToContent();
         _useClinicalTemplate = false;
+        _userOptedFreeWrite = true;
       } else {
         _loadContentIntoTemplate(tag);
         _useClinicalTemplate = true;
+        _userOptedFreeWrite = false;
         _syncTemplateToContent();
       }
     });
@@ -435,13 +438,13 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
       case ProfessionalTag.healthTip:
         return 'Practical daily advice';
       case ProfessionalTag.protocol:
-        return 'Structured care routine';
+        return 'Goal · Steps · Watch-Outs';
       case ProfessionalTag.caseStudy:
-        return 'Clinical insight & lesson';
+        return 'Context · Approach · Takeaway';
       case ProfessionalTag.findings:
         return 'Observations & outcomes';
       case ProfessionalTag.research:
-        return 'Study breakdown';
+        return 'Topic · Finding · Takeaway';
       case ProfessionalTag.announcement:
         return 'Sessions & updates';
     }
@@ -662,6 +665,7 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
         ref.invalidate(paginatedJourneyMilestonesProvider(targetJourneyId));
       } else {
         ref.invalidate(myFloatingMilestonesProvider);
+        ref.invalidate(allCheckinsProvider);
       }
 
       ref.invalidate(recommendedMilestonesProvider);
@@ -1389,10 +1393,20 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                       _selectedTag = tag;
                       if (!supportsClinicalTemplate(tag)) {
                         if (_useClinicalTemplate) {
+                          _syncTemplateToContent();
                           _useClinicalTemplate = false;
                         }
-                      } else if (_useClinicalTemplate) {
-                        _loadContentIntoTemplate(tag);
+                      } else {
+                        // Default to guided template on new Case Study / Protocol / Research
+                        // unless the doctor explicitly switched to free-write.
+                        final shouldUseTemplate =
+                            !_userOptedFreeWrite &&
+                            (!_isEditing || _useClinicalTemplate);
+                        if (shouldUseTemplate) {
+                          _loadContentIntoTemplate(tag);
+                          _useClinicalTemplate = true;
+                          _syncTemplateToContent();
+                        }
                       }
                     });
                     _scheduleAdvanceToComposer();
@@ -1439,6 +1453,27 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                                 Icons.check_circle_rounded,
                                 size: 20,
                                 color: primary,
+                              )
+                            else if (supportsClinicalTemplate(tag))
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: primary.withValues(
+                                    alpha: isDark ? 0.14 : 0.10,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  'Template',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: primary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 9.5,
+                                  ),
+                                ),
                               ),
                           ],
                         ),
@@ -1605,11 +1640,11 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          _useClinicalTemplate ? 'Guided' : 'Use template',
+                          _useClinicalTemplate ? 'Free write' : 'Use template',
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: _useClinicalTemplate
-                                ? primary
-                                : theme.colorScheme.onSurfaceVariant,
+                                ? theme.colorScheme.onSurfaceVariant
+                                : primary,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -1667,7 +1702,30 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (activeTemplateFields != null)
+                if (activeTemplateFields != null) ...[
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 13,
+                        color: primary,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Guided ${_selectedTag!.displayName} Template',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Divider(
+                    height: 1,
+                    color: theme.dividerColor.withValues(alpha: 0.14),
+                  ),
+                  const SizedBox(height: 12),
                   ...List.generate(activeTemplateFields.length, (i) {
                     final field = activeTemplateFields[i];
                     return Column(
@@ -1719,8 +1777,8 @@ class _LogMilestoneOverlayState extends ConsumerState<LogMilestoneOverlay> {
                         ),
                       ],
                     );
-                  })
-                else
+                  }),
+                ] else
                   TextField(
                     controller: _contentController,
                     focusNode: _noteFocusNode,

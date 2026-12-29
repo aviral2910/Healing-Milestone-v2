@@ -20,6 +20,7 @@ import 'core/services/app_update_service.dart';
 import 'core/services/ai_access_service.dart';
 import 'core/services/push_notification_service.dart';
 import 'shared/widgets/app_update_gate.dart';
+import 'features/milestone/presentation/widgets/mini_player_overlay.dart';
 
 // UAT Mode providers (always disabled in release/production builds)
 class UatMode extends Notifier<bool> {
@@ -278,7 +279,14 @@ class HealingMilestonesApp extends ConsumerWidget {
           }
 
           return AppUpdateGate(
-            child: GreyscaleFloatingOverlay(child: appContent),
+            child: GreyscaleFloatingOverlay(
+              child: Stack(
+                children: [
+                  appContent,
+                  const MiniPlayerOverlay(),
+                ],
+              ),
+            ),
           );
         },
       ),

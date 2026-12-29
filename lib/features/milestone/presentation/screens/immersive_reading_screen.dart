@@ -102,7 +102,7 @@ class _ImmersiveReadingScreenState extends State<ImmersiveReadingScreen> {
 
     return PopScope(
       canPop: false,
-      onPopInvoked: (didPop) {
+      onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         final delta = _scrollController.hasClients
             ? _scrollController.offset - _initialScrollOffset

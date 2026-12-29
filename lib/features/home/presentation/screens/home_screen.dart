@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:healing_milestones/shared/widgets/server_healing_loader.dart';
+import 'package:healing_milestones/features/milestone/presentation/widgets/mini_player_overlay.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../shared/widgets/guest_auth_wall.dart';
 
@@ -11,7 +13,6 @@ import 'package:healing_milestones/features/profile/presentation/screens/profile
 
 import 'package:healing_milestones/features/chat/presentation/screens/inbox_screen.dart';
 import '../../../../features/auth/data/auth_provider.dart';
-import 'package:healing_milestones/features/chat/presentation/providers/chat_providers.dart';
 import '../providers/home_tab_provider.dart';
 import '../../../../core/widgets/lazy_indexed_stack.dart';
 
@@ -32,6 +33,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   final ScrollController _forYouScrollController = ScrollController();
   final ScrollController _awarenessScrollController = ScrollController();
   final ScrollController _messagesScrollController = ScrollController();
+  DateTime? _lastBackPressed;
 
   @override
   void initState() {
@@ -98,11 +100,40 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // unreadCount logic moved to Consumer
 
     return PopScope(
-      canPop: currentIndex == 0,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && currentIndex != 0) {
-          _onBottomNavTapped(0);
+        if (didPop) return;
+
+        // 1. If the audio mini-player sheet is expanded, collapse it first
+        if (ref.read(miniPlayerExpandedProvider)) {
+          ref.read(miniPlayerExpandedProvider.notifier).setExpanded(false);
+          return;
         }
+
+        // 2. On any non-Home tab, return to the first tab instead of closing the app
+        if (currentIndex != 0) {
+          _onBottomNavTapped(0);
+          return;
+        }
+
+        // 3. On Home tab, require a quick double-back to prevent accidental exits
+        final now = DateTime.now();
+        if (_lastBackPressed == null ||
+            now.difference(_lastBackPressed!) > const Duration(seconds: 2)) {
+          _lastBackPressed = now;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Press back again to exit'),
+                duration: Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          return;
+        }
+
+        SystemNavigator.pop();
       },
       child: Scaffold(
         resizeToAvoidBottomInset: false,

@@ -127,6 +127,7 @@ class AppTheme {
         secondary: palette.accentSecondary,
         surface: palette.surface,
         onSurface: palette.textPrimary,
+        onSurfaceVariant: palette.textSecondary,
         onPrimary: palette.accentPrimary.computeLuminance() > 0.25
             ? Colors.black
             : Colors.white,

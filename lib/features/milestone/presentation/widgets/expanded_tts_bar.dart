@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:healing_milestones/core/providers/audio_player_provider.dart';
 import 'package:healing_milestones/core/models/story_model.dart';
+import 'package:healing_milestones/core/router/app_router.dart';
 import 'package:healing_milestones/shared/widgets/audio_visualizer.dart';
 
 class ExpandedTTSBar extends ConsumerWidget {
@@ -47,10 +48,72 @@ class ExpandedTTSBar extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              // Speed Menu
-              PopupMenuButton<double>(
-                tooltip: 'Playback Speed',
-                offset: const Offset(0, 30),
+              // Speed Picker (uses rootNavigatorKey so it works safely from MaterialApp.builder)
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  final navCtx = rootNavigatorKey.currentContext;
+                  if (navCtx == null) return;
+                  showModalBottomSheet<void>(
+                    context: navCtx,
+                    backgroundColor: theme.colorScheme.surface,
+                    shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                    ),
+                    builder: (sheetCtx) => SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Center(
+                              child: Container(
+                                width: 36,
+                                height: 4,
+                                margin: const EdgeInsets.only(bottom: 14),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.onSurface.withValues(
+                                    alpha: 0.2,
+                                  ),
+                                  borderRadius: BorderRadius.circular(2),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'Playback Speed',
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((
+                                speed,
+                              ) {
+                                final isCurrent =
+                                    audioState.playbackSpeed == speed;
+                                return ChoiceChip(
+                                  label: Text('${speed}x'),
+                                  selected: isCurrent,
+                                  onSelected: (_) async {
+                                    Navigator.of(sheetCtx).pop();
+                                    await audioNotifier.changeSpeed(speed);
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
@@ -69,24 +132,105 @@ class ExpandedTTSBar extends ConsumerWidget {
                     ],
                   ),
                 ),
-                onSelected: (val) async {
-                  await audioNotifier.changeSpeed(val);
-                },
-                itemBuilder: (context) => [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
-                    .map(
-                      (speed) => PopupMenuItem(
-                        value: speed,
-                        child: Text('${speed}x', style: TextStyle(color: theme.colorScheme.onSurface)),
-                      ),
-                    )
-                    .toList(),
               ),
               const SizedBox(width: 8),
-              // Voice Menu (Icon only as requested previously)
+              // Voice Picker (uses rootNavigatorKey so it works safely from MaterialApp.builder)
               if (audioState.availableVoices.isNotEmpty)
-                PopupMenuButton<Map<String, String>>(
-                  tooltip: 'Change Voice',
-                  offset: const Offset(0, 30),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    final navCtx = rootNavigatorKey.currentContext;
+                    if (navCtx == null) return;
+                    showModalBottomSheet<void>(
+                      context: navCtx,
+                      backgroundColor: theme.colorScheme.surface,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(24),
+                        ),
+                      ),
+                      builder: (sheetCtx) => SafeArea(
+                        top: false,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight:
+                                MediaQuery.sizeOf(sheetCtx).height * 0.55,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  20,
+                                  14,
+                                  20,
+                                  8,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Center(
+                                      child: Container(
+                                        width: 36,
+                                        height: 4,
+                                        margin: const EdgeInsets.only(
+                                          bottom: 14,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.2),
+                                          borderRadius: BorderRadius.circular(
+                                            2,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    Text(
+                                      'Narrator Voice',
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Flexible(
+                                child: ListView.builder(
+                                  shrinkWrap: true,
+                                  itemCount: audioState.availableVoices.length,
+                                  itemBuilder: (_, idx) {
+                                    final voice =
+                                        audioState.availableVoices[idx];
+                                    return ListTile(
+                                      leading: Icon(
+                                        Icons.record_voice_over_rounded,
+                                        color: theme.colorScheme.primary,
+                                        size: 20,
+                                      ),
+                                      title: Text(
+                                        voice['displayName'] ??
+                                            voice['name'] ??
+                                            'Unknown Voice',
+                                        style: TextStyle(
+                                          color: theme.colorScheme.onSurface,
+                                        ),
+                                      ),
+                                      onTap: () async {
+                                        Navigator.of(sheetCtx).pop();
+                                        await audioNotifier.changeVoice(voice);
+                                      },
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
@@ -102,20 +246,6 @@ class ExpandedTTSBar extends ConsumerWidget {
                       ],
                     ),
                   ),
-                  onSelected: (voice) async {
-                    await audioNotifier.changeVoice(voice);
-                  },
-                  itemBuilder: (context) => audioState.availableVoices
-                      .map(
-                        (voice) => PopupMenuItem(
-                          value: voice,
-                          child: Text(
-                            voice['displayName'] ?? voice['name'] ?? 'Unknown Voice',
-                            style: TextStyle(color: theme.colorScheme.onSurface),
-                          ),
-                        ),
-                      )
-                      .toList(),
                 ),
             ],
           ),
