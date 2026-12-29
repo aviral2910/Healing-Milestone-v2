@@ -92,6 +92,15 @@ class ChatRepository {
             snapshot.docs.map((doc) => ChatRoom.fromFirestore(doc)).where((r) => r.status == 'pending').toList());
   }
 
+  Stream<ChatRoom?> watchChatRoom(String roomId) {
+    return _firestore.collection('chat_rooms').doc(roomId).snapshots().map((
+      doc,
+    ) {
+      if (!doc.exists || doc.data() == null) return null;
+      return ChatRoom.fromFirestore(doc);
+    });
+  }
+
   Stream<List<ChatMessage>> watchMessages(String roomId) {
     return _firestore
         .collection('chat_rooms')
@@ -113,6 +122,7 @@ class ChatRepository {
     String? sharedJourneyId,
     String? sharedStoryId,
     String? sharedProfileId,
+    Map<String, dynamic>? sharedCheckIn,
     bool isViewOnce = false,
   }) async {
     String? imageUrl;
@@ -140,14 +150,25 @@ class ChatRepository {
         'sharedJourneyId': sharedJourneyId,
         'sharedStoryId': sharedStoryId,
         'sharedProfileId': sharedProfileId,
+        if (sharedCheckIn != null) 'sharedCheckIn': sharedCheckIn,
+        'isViewOnce': isViewOnce,
+        'isViewed': false,
         'createdAt': now,
         'readBy': [senderId],
       });
 
       // 3. WRITE room update
-      final snippet = text?.isNotEmpty == true 
-          ? text 
-          : (imageUrl != null ? (isViewOnce ? '⏱️ View Once Photo' : '📷 Image') : (sharedJourneyId != null ? '🔗 Shared a Journey' : (sharedStoryId != null ? '🔗 Shared a Post' : '👤 Shared a Profile')));
+      final String? checkInLabel = _sharedCheckInSnippet(sharedCheckIn);
+      final snippet = text?.isNotEmpty == true
+          ? text
+          : (checkInLabel ??
+                (imageUrl != null
+                    ? (isViewOnce ? '⏱️ View Once Photo' : '📷 Image')
+                    : (sharedJourneyId != null
+                          ? '🔗 Shared a Journey'
+                          : (sharedStoryId != null
+                                ? '🔗 Shared a Post'
+                                : '👤 Shared a Profile'))));
 
       if (roomDoc.exists) {
         final data = roomDoc.data();
@@ -232,10 +253,23 @@ class ChatRepository {
       final sharedJourneyId = msgData['sharedJourneyId'] as String?;
       final sharedStoryId = msgData['sharedStoryId'] as String?;
       final sharedProfileId = msgData['sharedProfileId'] as String?;
+      final sharedCheckIn = msgData['sharedCheckIn'] is Map
+          ? Map<String, dynamic>.from(msgData['sharedCheckIn'] as Map)
+          : null;
 
-      final snippet = text?.isNotEmpty == true 
-          ? text 
-          : (imageUrl != null ? (isViewOnce ? '⏱️ View Once Photo' : '📷 Image') : (sharedJourneyId != null ? '🔗 Shared a Journey' : (sharedStoryId != null ? '🔗 Shared a Post' : (sharedProfileId != null ? '👤 Shared a Profile' : ''))));
+      final checkInLabel = _sharedCheckInSnippet(sharedCheckIn);
+      final snippet = text?.isNotEmpty == true
+          ? text
+          : (checkInLabel ??
+                (imageUrl != null
+                    ? (isViewOnce ? '⏱️ View Once Photo' : '📷 Image')
+                    : (sharedJourneyId != null
+                          ? '🔗 Shared a Journey'
+                          : (sharedStoryId != null
+                                ? '🔗 Shared a Post'
+                                : (sharedProfileId != null
+                                      ? '👤 Shared a Profile'
+                                      : '')))));
 
       await _firestore.collection('chat_rooms').doc(roomId).update({
         'lastMessageText': snippet,
@@ -275,6 +309,27 @@ class ChatRepository {
     batch.delete(_firestore.collection('chat_rooms').doc(roomId));
     
     await batch.commit();
+  }
+
+  String? _sharedCheckInSnippet(Map<String, dynamic>? checkIn) {
+    if (checkIn == null) return null;
+    final tag = (checkIn['professional_tag'] as String?)?.toLowerCase();
+    switch (tag) {
+      case 'case_study':
+        return '📋 Shared a Case Study';
+      case 'protocol':
+        return '📋 Shared a Protocol';
+      case 'research':
+        return '🔬 Shared Research';
+      case 'health_tip':
+        return '🩺 Shared a Health Tip';
+      case 'findings':
+        return '📊 Shared Findings';
+      case 'announcement':
+        return '📢 Shared an Announcement';
+      default:
+        return '✨ Shared a Check-In';
+    }
   }
 }
 

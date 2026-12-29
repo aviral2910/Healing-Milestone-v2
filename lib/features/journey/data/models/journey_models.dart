@@ -370,12 +370,16 @@ class JourneyMilestoneModel {
       authorTitle: json['author_title'] as String?,
       authorIsVerified: json['author_is_verified'] as bool? ?? false,
       isMine: json['is_mine'] as bool? ?? false,
-      reactionCount: json['reaction_count'] as int? ?? 0,
-      reactionCounts: (json['reaction_counts'] as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v as int)) ?? {},
+      reactionCount: (json['reaction_count'] as num?)?.toInt() ?? 0,
+      reactionCounts: json['reaction_counts'] is Map
+          ? (json['reaction_counts'] as Map).map(
+              (k, v) => MapEntry(k.toString(), (v as num?)?.toInt() ?? 0),
+            )
+          : {},
       userReaction: json['user_reaction'] as String?,
       isFollowing: json['is_following'] as bool? ?? false,
       areCommentsEnabled: json['are_comments_enabled'] as bool? ?? false,
-      commentCount: json['comment_count'] as int? ?? 0,
+      commentCount: (json['comment_count'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
+import 'package:healing_milestones/shared/utils/share_utils.dart';
 import 'package:healing_milestones/shared/widgets/universal_comments_thread.dart';
 import '../../data/models/journey_models.dart';
 import '../../data/providers/journey_providers.dart';
@@ -798,6 +799,18 @@ class _CheckInReaderSheetState extends ConsumerState<CheckInReaderSheet> {
                           ),
                         ),
                         IconButton(
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            showCheckInShareOptions(context, _milestone);
+                          },
+                          tooltip: 'Share',
+                          icon: Icon(
+                            Icons.ios_share_rounded,
+                            size: 20,
+                            color: primary,
+                          ),
+                        ),
+                        IconButton(
                           onPressed: () => Navigator.of(context).pop(),
                           icon: const Icon(Icons.close_rounded, size: 22),
                         ),
@@ -1091,6 +1104,32 @@ class _CheckInReaderSheetState extends ConsumerState<CheckInReaderSheet> {
                                 ),
                               );
                             }).toList(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          showCheckInShareOptions(context, _milestone);
+                        },
+                        borderRadius: BorderRadius.circular(14),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: primary.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Icon(
+                            Icons.ios_share_rounded,
+                            size: 16,
+                            color: primary,
                           ),
                         ),
                       ),

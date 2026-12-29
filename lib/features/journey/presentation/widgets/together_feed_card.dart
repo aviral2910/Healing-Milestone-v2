@@ -1,6 +1,5 @@
 import 'package:healing_milestones/features/journey/data/providers/paginated_journey_milestones_provider.dart';
 import 'audio_player_widget.dart';
-import 'audio_player_widget.dart';
 import '../screens/journey_detail_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -9,8 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import '../../../../core/presentation/widgets/healing_snackbar.dart';
+import 'package:healing_milestones/shared/utils/share_utils.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/models/journey_models.dart';
@@ -817,10 +816,37 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                       color: theme.colorScheme.primary.withValues(alpha: .4),
                     ),
                     SizedBox(height: 8),
-                    // React Button (Dynamic based on userReaction)
+                    // Share + Comment + React Row
                     Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: [
+                        GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            showCheckInShareOptions(context, widget.milestone);
+                          },
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 8),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surface,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: theme.dividerColor.withValues(
+                                  alpha: 0.1,
+                                ),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.ios_share_rounded,
+                              size: 16,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
                         if (widget.milestone.areCommentsEnabled) ...[
                           GestureDetector(
                             onTap: () {

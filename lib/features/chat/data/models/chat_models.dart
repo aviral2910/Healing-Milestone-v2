@@ -62,6 +62,7 @@ abstract class ChatMessage with _$ChatMessage {
     String? sharedJourneyId,
     String? sharedStoryId,
     String? sharedProfileId,
+    Map<String, dynamic>? sharedCheckIn,
     @TimestampConverter() DateTime? createdAt,
     @Default([]) List<String> readBy,
     @Default(false) bool isViewOnce,
