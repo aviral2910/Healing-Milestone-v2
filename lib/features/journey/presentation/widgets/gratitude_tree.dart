@@ -111,6 +111,48 @@ enum GratitudeTreeStage {
 
   double get stopProgress => stopFrame / totalFrames;
 
+  int get minScore {
+    switch (this) {
+      case GratitudeTreeStage.seed:
+        return 0;
+      case GratitudeTreeStage.sapling:
+        return 20;
+      case GratitudeTreeStage.youngTree:
+        return 40;
+      case GratitudeTreeStage.lushTree:
+        return 60;
+      case GratitudeTreeStage.blossoming:
+        return 80;
+      case GratitudeTreeStage.fullBloom:
+        return 95;
+    }
+  }
+
+  int? get nextThreshold {
+    switch (this) {
+      case GratitudeTreeStage.seed:
+        return 20;
+      case GratitudeTreeStage.sapling:
+        return 40;
+      case GratitudeTreeStage.youngTree:
+        return 60;
+      case GratitudeTreeStage.lushTree:
+        return 80;
+      case GratitudeTreeStage.blossoming:
+        return 95;
+      case GratitudeTreeStage.fullBloom:
+        return null;
+    }
+  }
+
+  GratitudeTreeStage? get nextStage {
+    final idx = GratitudeTreeStage.values.indexOf(this);
+    if (idx + 1 < GratitudeTreeStage.values.length) {
+      return GratitudeTreeStage.values[idx + 1];
+    }
+    return null;
+  }
+
   String titleFor(TreeHydration hydration) {
     switch (hydration) {
       case TreeHydration.fresh:
@@ -173,6 +215,7 @@ class GratitudeTree extends StatefulWidget {
   final TreeHydration hydration;
   final int replayTrigger;
   final int waterTrigger;
+  final double size;
 
   const GratitudeTree({
     super.key,
@@ -180,6 +223,7 @@ class GratitudeTree extends StatefulWidget {
     this.hydration = TreeHydration.fresh,
     this.replayTrigger = 0,
     this.waterTrigger = 0,
+    this.size = 268.0,
   });
 
   @override
@@ -757,13 +801,46 @@ class _GratitudeTreeState extends State<GratitudeTree>
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final stage = GratitudeTreeStage.fromScore(widget.gratitudeScore);
     final bool isFullBloom = stage == GratitudeTreeStage.fullBloom;
 
+    final Color ambientGlow = widget.hydration == TreeHydration.dry
+        ? const Color(0xFFD48B54)
+        : widget.hydration == TreeHydration.thirsty
+        ? const Color(0xFFCBB26A)
+        : (stage == GratitudeTreeStage.blossoming || isFullBloom)
+        ? theme.colorScheme.primary
+        : const Color(0xFF4ADE80);
+
     return SizedBox(
-      width: 320,
-      height: 320,
-      child: AnimatedBuilder(
+      width: widget.size,
+      height: widget.size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          // Soft atmospheric radial glow grounding the tree stage
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    center: const Alignment(0, 0.08),
+                    radius: 0.54,
+                    colors: [
+                      ambientGlow.withValues(alpha: isDark ? 0.12 : 0.09),
+                      ambientGlow.withValues(alpha: isDark ? 0.03 : 0.02),
+                      Colors.transparent,
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          AnimatedBuilder(
         animation: _drynessController,
         builder: (context, _) {
           final dryness = _drynessController.value;
@@ -850,6 +927,8 @@ class _GratitudeTreeState extends State<GratitudeTree>
             child: lottieTree,
           );
         },
+      ),
+        ],
       ),
     );
   }

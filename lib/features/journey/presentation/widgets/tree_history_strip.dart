@@ -42,6 +42,7 @@ class TreeDaySnapshot {
   final bool watered;
   final bool isToday;
   final bool hasData;
+  final bool isUpcoming;
 
   const TreeDaySnapshot({
     required this.isoDate,
@@ -51,9 +52,27 @@ class TreeDaySnapshot {
     required this.watered,
     required this.isToday,
     required this.hasData,
+    this.isUpcoming = false,
   });
 
   GratitudeTreeStage get stage => GratitudeTreeStage.fromScore(score ?? 20);
+}
+
+/// Computes the user's active consecutive watering streak from the 90-day snapshot list.
+/// If Today isn't watered yet, counts consecutive days ending Yesterday so the active
+/// streak stays encouraging until they water today.
+int computeTreeWaterStreak(List<TreeDaySnapshot> items) {
+  if (items.isEmpty) return 0;
+  int idx = items.length - 1;
+  if (!items[idx].watered) {
+    idx -= 1;
+  }
+  int streak = 0;
+  while (idx >= 0 && items[idx].watered) {
+    streak += 1;
+    idx -= 1;
+  }
+  return streak;
 }
 
 String _isoDate(DateTime dt) => DateFormat('yyyy-MM-dd').format(dt);
@@ -428,6 +447,218 @@ class _TreeHistoryStripState extends State<TreeHistoryStrip> {
       return freshGreen;
     }
 
+    final dataDaysCount = widget.items.where((d) => d.hasData).length;
+    final bool isDayOneMode = dataDaysCount <= 1;
+
+    // On Day 1 (only Today has data), show a clean 7-day forward "This Week" ritual strip
+    // starting at Today instead of 6 empty dead past circles.
+    final List<TreeDaySnapshot> displayItems;
+    if (isDayOneMode) {
+      final todayItem = widget.items.last;
+      displayItems = [
+        todayItem,
+        for (int i = 1; i <= 6; i++)
+          TreeDaySnapshot(
+            isoDate: _isoDate(todayItem.date.add(Duration(days: i))),
+            date: todayItem.date.add(Duration(days: i)),
+            score: null,
+            hydration: TreeHydration.fresh,
+            watered: false,
+            isToday: false,
+            hasData: false,
+            isUpcoming: true,
+          ),
+      ];
+    } else {
+      displayItems = widget.items;
+    }
+
+    Widget buildDayCell(TreeDaySnapshot item, int index, {double? fixedWidth}) {
+      final isSelected = item.isoDate == widget.selectedIsoDate;
+      final bool isDry = item.hydration == TreeHydration.dry;
+      final bool showMonthHint =
+          !isDayOneMode && (index == 0 || item.date.day == 1);
+
+      final String topLabel = item.isToday
+          ? 'Today'
+          : (showMonthHint
+                ? DateFormat('MMM').format(item.date)
+                : DateFormat('E').format(item.date).substring(0, 3));
+
+      final Color stateColor = semanticColorFor(item);
+
+      final Color circleBg = !item.hasData
+          ? (item.isUpcoming
+                ? theme.colorScheme.onSurface.withValues(
+                    alpha: isDark ? 0.03 : 0.025,
+                  )
+                : Colors.transparent)
+          : stateColor.withValues(
+              alpha: isSelected
+                  ? (isDark ? 0.24 : 0.16)
+                  : (isDark ? 0.13 : 0.09),
+            );
+
+      final Color circleBorder = !item.hasData
+          ? hairline.withValues(alpha: item.isUpcoming ? 0.65 : 0.45)
+          : stateColor.withValues(
+              alpha: isSelected ? 0.90 : (isDark ? 0.34 : 0.28),
+            );
+
+      final Color iconColor = !item.hasData
+          ? muted.withValues(alpha: 0.25)
+          : stateColor;
+
+      return GestureDetector(
+        onTap: item.hasData
+            ? () {
+                HapticFeedback.selectionClick();
+                widget.onSelectDay(item);
+              }
+            : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: fixedWidth,
+          padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? primary.withValues(alpha: isDark ? 0.11 : 0.07)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isSelected
+                  ? primary.withValues(alpha: isDark ? 0.42 : 0.34)
+                  : Colors.transparent,
+              width: 1,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Top: Weekday / Month / Today + Date number
+              Column(
+                children: [
+                  Text(
+                    topLabel,
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9.5,
+                      fontWeight: item.isToday || isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: item.isToday || isSelected
+                          ? primary
+                          : muted.withValues(
+                              alpha: item.isUpcoming ? 0.62 : 0.72,
+                            ),
+                      height: 1.1,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    '${item.date.day}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 11,
+                      fontWeight: isSelected || item.isToday
+                          ? FontWeight.w800
+                          : FontWeight.w600,
+                      color: item.hasData
+                          ? theme.colorScheme.onSurface
+                          : muted.withValues(
+                              alpha: item.isUpcoming ? 0.55 : 0.45,
+                            ),
+                      height: 1.1,
+                    ),
+                  ),
+                ],
+              ),
+
+              // Middle: Colored Botanical Tree State Icon Circle
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: circleBg,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: circleBorder,
+                    width: isSelected ? 1.4 : 1.0,
+                  ),
+                ),
+                child: !item.hasData
+                    ? (item.isUpcoming
+                          ? Icon(
+                              Icons.water_drop_outlined,
+                              size: 13,
+                              color: muted.withValues(alpha: 0.28),
+                            )
+                          : Container(
+                              width: 4,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: muted.withValues(alpha: 0.28),
+                                shape: BoxShape.circle,
+                              ),
+                            ))
+                    : Transform.rotate(
+                        angle: isDry ? 0.55 : 0.0,
+                        child: Icon(
+                          _iconForSnapshot(item),
+                          size: 16,
+                          color: iconColor,
+                        ),
+                      ),
+              ),
+
+              // Bottom: Aqua Blue Watered Drop vs Quiet Missed Dot
+              SizedBox(
+                height: 11,
+                child: Center(
+                  child: !item.hasData
+                      ? const SizedBox.shrink()
+                      : item.watered
+                      ? Icon(
+                          Icons.water_drop_rounded,
+                          size: 11,
+                          color: waterBlue,
+                        )
+                      : Container(
+                          width: 4,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: muted.withValues(alpha: 0.40),
+                              width: 1,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (isDayOneMode) {
+      return SizedBox(
+        height: 86,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              for (int i = 0; i < displayItems.length; i++) ...[
+                Expanded(child: buildDayCell(displayItems[i], i)),
+                if (i < displayItems.length - 1) const SizedBox(width: 4),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: 86,
       child: ListView.separated(
@@ -435,162 +666,10 @@ class _TreeHistoryStripState extends State<TreeHistoryStrip> {
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: widget.items.length,
+        itemCount: displayItems.length,
         separatorBuilder: (_, __) => const SizedBox(width: 6),
-        itemBuilder: (context, index) {
-          final item = widget.items[index];
-          final isSelected = item.isoDate == widget.selectedIsoDate;
-          final bool isDry = item.hydration == TreeHydration.dry;
-          final bool showMonthHint = index == 0 || item.date.day == 1;
-
-          final String topLabel = item.isToday
-              ? 'Today'
-              : (showMonthHint
-                    ? DateFormat('MMM').format(item.date)
-                    : DateFormat('E').format(item.date).substring(0, 3));
-
-          final Color stateColor = semanticColorFor(item);
-
-          final Color circleBg = !item.hasData
-              ? Colors.transparent
-              : stateColor.withValues(
-                  alpha: isSelected
-                      ? (isDark ? 0.24 : 0.16)
-                      : (isDark ? 0.13 : 0.09),
-                );
-
-          final Color circleBorder = !item.hasData
-              ? hairline.withValues(alpha: 0.45)
-              : stateColor.withValues(
-                  alpha: isSelected ? 0.90 : (isDark ? 0.34 : 0.28),
-                );
-
-          final Color iconColor = !item.hasData
-              ? muted.withValues(alpha: 0.25)
-              : stateColor;
-
-          return GestureDetector(
-            onTap: item.hasData
-                ? () {
-                    HapticFeedback.selectionClick();
-                    widget.onSelectDay(item);
-                  }
-                : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              width: 48,
-              padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 2),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? primary.withValues(alpha: isDark ? 0.11 : 0.07)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: isSelected
-                      ? primary.withValues(alpha: isDark ? 0.42 : 0.34)
-                      : Colors.transparent,
-                  width: 1,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Top: Weekday / Month / Today + Date number
-                  Column(
-                    children: [
-                      Text(
-                        topLabel,
-                        maxLines: 1,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 9.5,
-                          fontWeight: item.isToday || isSelected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: item.isToday || isSelected
-                              ? primary
-                              : muted.withValues(alpha: 0.72),
-                          height: 1.1,
-                        ),
-                      ),
-                      const SizedBox(height: 1),
-                      Text(
-                        '${item.date.day}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          fontSize: 11,
-                          fontWeight: isSelected || item.isToday
-                              ? FontWeight.w800
-                              : FontWeight.w600,
-                          color: item.hasData
-                              ? theme.colorScheme.onSurface
-                              : muted.withValues(alpha: 0.45),
-                          height: 1.1,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // Middle: Colored Botanical Tree State Icon Circle
-                  Container(
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: circleBg,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: circleBorder,
-                        width: isSelected ? 1.4 : 1.0,
-                      ),
-                    ),
-                    child: !item.hasData
-                        ? Container(
-                            width: 4,
-                            height: 4,
-                            decoration: BoxDecoration(
-                              color: muted.withValues(alpha: 0.28),
-                              shape: BoxShape.circle,
-                            ),
-                          )
-                        : Transform.rotate(
-                            angle: isDry ? 0.55 : 0.0,
-                            child: Icon(
-                              _iconForSnapshot(item),
-                              size: 16,
-                              color: iconColor,
-                            ),
-                          ),
-                  ),
-
-                  // Bottom: Aqua Blue Watered Drop vs Quiet Missed Dot
-                  SizedBox(
-                    height: 11,
-                    child: Center(
-                      child: !item.hasData
-                          ? const SizedBox.shrink()
-                          : item.watered
-                          ? Icon(
-                              Icons.water_drop_rounded,
-                              size: 11,
-                              color: waterBlue,
-                            )
-                          : Container(
-                              width: 4,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: muted.withValues(alpha: 0.40),
-                                  width: 1,
-                                ),
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+        itemBuilder: (context, index) =>
+            buildDayCell(displayItems[index], index, fixedWidth: 48),
       ),
     );
   }

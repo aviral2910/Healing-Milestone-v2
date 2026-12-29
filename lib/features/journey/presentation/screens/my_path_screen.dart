@@ -256,6 +256,30 @@ class MyPathScreen extends ConsumerWidget {
     final GratitudeTreeStage todayStage = GratitudeTreeStage.fromScore(
       todayScore,
     );
+    final int waterStreak = computeTreeWaterStreak(historyItems);
+    final int wateredLast90 = historyItems.where((d) => d.watered).length;
+    final List<JourneyMilestoneModel> selectedDayMilestones = isViewingPast
+        ? floatingMilestones.where((m) {
+            final d = m.createdAt.toLocal();
+            return d.year == selectedSnapshot.date.year &&
+                d.month == selectedSnapshot.date.month &&
+                d.day == selectedSnapshot.date.day;
+          }).toList()
+        : const [];
+
+    void openTreeGuide() {
+      HapticFeedback.selectionClick();
+      _showTreeGrowthGuideSheet(
+        context: context,
+        score: todayScore,
+        stage: todayStage,
+        hydration: todayHydration,
+        wateredToday: todayWatered,
+        streak: waterStreak,
+        wateredLast90: wateredLast90,
+        isPro: isPro,
+      );
+    }
 
     final String heroHeadline = isViewingPast
         ? '${DateFormat('EEE, MMM d').format(selectedSnapshot.date)} • ${_pastStateLabel(displayedStage, displayedHydration)}'
@@ -292,20 +316,24 @@ class MyPathScreen extends ConsumerWidget {
             // --- 1. GRATITUDE TREE HERO + FULL-BLEED MEMORY STRIP ---
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(top: 10.0, bottom: 4.0),
+                padding: const EdgeInsets.only(top: 4.0, bottom: 4.0),
                 child: Column(
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20.0),
                       child: Column(
                         children: [
-                          GratitudeTree(
-                            gratitudeScore: displayedScore,
-                            hydration: displayedHydration,
-                            replayTrigger: replayTrigger,
-                            waterTrigger: waterTrigger,
+                          GestureDetector(
+                            onTap: openTreeGuide,
+                            child: GratitudeTree(
+                              gratitudeScore: displayedScore,
+                              hydration: displayedHydration,
+                              replayTrigger: replayTrigger,
+                              waterTrigger: waterTrigger,
+                              size: 256.0,
+                            ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 4),
                           Text(
                             heroHeadline,
                             textAlign: TextAlign.center,
@@ -314,77 +342,96 @@ class MyPathScreen extends ConsumerWidget {
                               letterSpacing: -0.2,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 3),
                           Text(
                             heroSubtitle,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurface.withValues(
-                                alpha: 0.65,
-                              ),
+                              color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          if (isViewingPast)
-                            Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  ref
-                                      .read(selectedTreeDateProvider.notifier)
-                                      .state = null;
-                                },
-                                borderRadius: BorderRadius.circular(100),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 7,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: primary.withValues(
-                                      alpha: isDark ? 0.14 : 0.10,
-                                    ),
-                                    borderRadius: BorderRadius.circular(100),
-                                    border: Border.all(
-                                      color: primary.withValues(alpha: 0.30),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Back to Today',
-                                        style: theme.textTheme.labelMedium
-                                            ?.copyWith(
-                                              color: primary,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Icon(
-                                        Icons.arrow_forward_rounded,
-                                        size: 14,
-                                        color: primary,
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                          const SizedBox(height: 11),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              _TreeStagePill(
+                                stage: displayedStage,
+                                score: displayedScore,
+                                streak: isViewingPast ? 0 : waterStreak,
+                                isDark: isDark,
+                                onTap: openTreeGuide,
                               ),
-                            )
-                          else
-                            _WaterTreeButton(
-                              hydration: todayHydration,
-                              wateredToday: todayWatered,
-                              isUatOverridden: isUatOverridden,
-                              effectiveScore: todayScore,
-                            ),
+                              if (isViewingPast)
+                                Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      ref
+                                          .read(
+                                            selectedTreeDateProvider.notifier,
+                                          )
+                                          .state = null;
+                                    },
+                                    borderRadius: BorderRadius.circular(100),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: primary.withValues(
+                                          alpha: isDark ? 0.14 : 0.10,
+                                        ),
+                                        borderRadius: BorderRadius.circular(
+                                          100,
+                                        ),
+                                        border: Border.all(
+                                          color: primary.withValues(
+                                            alpha: 0.30,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Back to Today',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: primary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Icon(
+                                            Icons.arrow_forward_rounded,
+                                            size: 14,
+                                            color: primary,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                _WaterTreeButton(
+                                  hydration: todayHydration,
+                                  wateredToday: todayWatered,
+                                  isUatOverridden: isUatOverridden,
+                                  effectiveScore: todayScore,
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
-                    // Full-bleed scrollable date-wise Tree Memory Strip
+                    // Full-bleed scrollable date-wise Tree Memory Strip (or 7-day forward week on Day 1)
                     TreeHistoryStrip(
                       items: historyItems,
                       selectedIsoDate: selectedSnapshot.isoDate,
@@ -393,6 +440,20 @@ class MyPathScreen extends ConsumerWidget {
                             day.isToday ? null : day.isoDate;
                       },
                     ),
+
+                    if (selectedDayMilestones.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                        child: _PastDayMemoryChip(
+                          milestone: selectedDayMilestones.first,
+                          extraCount: selectedDayMilestones.length - 1,
+                          isDark: isDark,
+                          onTap: () => CheckInReaderSheet.show(
+                            context,
+                            milestone: selectedDayMilestones.first,
+                          ),
+                        ),
+                      ),
 
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20.0),
@@ -2848,6 +2909,629 @@ class _UatTreeStageControls extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Quiet tappable pill beside Water Tree showing current stage, progress to next
+/// milestone, and active watering streak. Opens the Tree Growth Guide sheet.
+class _TreeStagePill extends StatelessWidget {
+  final GratitudeTreeStage stage;
+  final int score;
+  final int streak;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _TreeStagePill({
+    required this.stage,
+    required this.score,
+    required this.streak,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final nextCap = stage.nextThreshold;
+    final progressText = nextCap != null ? '$score/$nextCap' : '$score';
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(100),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(
+              color: theme.colorScheme.onSurface.withValues(
+                alpha: isDark ? 0.13 : 0.10,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                stage == GratitudeTreeStage.fullBloom
+                    ? Icons.local_florist_rounded
+                    : Icons.eco_rounded,
+                size: 14,
+                color: primary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                stage.label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                '· $progressText',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (streak >= 2) ...[
+                const SizedBox(width: 6),
+                Icon(
+                  Icons.local_fire_department_rounded,
+                  size: 13,
+                  color: primary,
+                ),
+                const SizedBox(width: 2),
+                Text(
+                  '${streak}d',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
+              Icon(
+                Icons.info_outline_rounded,
+                size: 13,
+                color: theme.colorScheme.onSurfaceVariant.withValues(
+                  alpha: 0.7,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 1-line memory chip shown below the Tree Memory Strip when tapping a past date
+/// that has a recorded check-in — connecting the Gratitude Tree to real entries.
+class _PastDayMemoryChip extends StatelessWidget {
+  final JourneyMilestoneModel milestone;
+  final int extraCount;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _PastDayMemoryChip({
+    required this.milestone,
+    required this.extraCount,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final rawText = (milestone.content ?? '').trim();
+    final structured = parseStructuredCheckIn(rawText);
+    final snippet = structured.isNotEmpty
+        ? structured.first.body
+        : rawText.replaceAll('\n', ' ');
+
+    final String badge = milestone.professionalTag != null
+        ? milestone.professionalTag!.displayName
+        : (milestone.emotionStatus?.displayName ?? 'Check-In');
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: primary.withValues(alpha: isDark ? 0.28 : 0.22),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: isDark ? 0.16 : 0.11),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  badge,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  snippet.isNotEmpty
+                      ? snippet
+                      : (milestone.audioUrl != null
+                            ? 'Voice check-in'
+                            : 'Saved memory'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+              if (extraCount > 0) ...[
+                const SizedBox(width: 6),
+                Text(
+                  '+$extraCount',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 17,
+                color: primary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+void _showTreeGrowthGuideSheet({
+  required BuildContext context,
+  required int score,
+  required GratitudeTreeStage stage,
+  required TreeHydration hydration,
+  required bool wateredToday,
+  required int streak,
+  required int wateredLast90,
+  required bool isPro,
+}) {
+  final theme = Theme.of(context);
+  final isDark = theme.brightness == Brightness.dark;
+  final primary = theme.colorScheme.primary;
+  final clampedScore = score.clamp(0, 100);
+  final nextStage = stage.nextStage;
+  final nextThreshold = stage.nextThreshold;
+  final double stageProgress = nextThreshold == null
+      ? 1.0
+      : ((clampedScore - stage.minScore) /
+                (nextThreshold - stage.minScore).clamp(1, 100))
+            .clamp(0.0, 1.0);
+  final int ptsRemaining = nextThreshold == null
+      ? 0
+      : (nextThreshold - clampedScore).clamp(0, 100);
+
+  final Color freshGreen = isDark
+      ? const Color(0xFF4ADE80)
+      : const Color(0xFF16A34A);
+  final Color thirstyOlive = isDark
+      ? const Color(0xFFCBB26A)
+      : const Color(0xFFA18038);
+  final Color dryOchre = isDark
+      ? const Color(0xFFD48B54)
+      : const Color(0xFFB45E2A);
+  final Color hydrationColor = hydration == TreeHydration.dry
+      ? dryOchre
+      : hydration == TreeHydration.thirsty
+      ? thirstyOlive
+      : freshGreen;
+
+  showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (ctx) {
+      return Container(
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          border: Border(
+            top: BorderSide(
+              color: theme.colorScheme.onSurface.withValues(
+                alpha: isDark ? 0.12 : 0.08,
+              ),
+            ),
+          ),
+        ),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: 0.20,
+                      ),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+
+                // Header row
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: isDark ? 0.16 : 0.11),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.eco_rounded,
+                        color: primary,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isPro
+                                ? 'Your Wellness & Impact Tree'
+                                : 'Your Gratitude Tree',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            nextStage != null
+                                ? '$ptsRemaining pts to ${nextStage.label} · Score $clampedScore/100'
+                                : 'Full Bloom reached · Score $clampedScore/100',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // Stage progress bar
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: stageProgress,
+                    minHeight: 7,
+                    backgroundColor: theme.colorScheme.onSurface.withValues(
+                      alpha: isDark ? 0.10 : 0.08,
+                    ),
+                    valueColor: AlwaysStoppedAnimation<Color>(primary),
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // 3 compact stat tiles
+                Row(
+                  children: [
+                    Expanded(
+                      child: _GuideStatBox(
+                        label: 'Streak',
+                        value: streak > 0 ? '${streak}d' : 'Day 1',
+                        accent: primary,
+                        isDark: isDark,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _GuideStatBox(
+                        label: 'Last 90d',
+                        value: '$wateredLast90 ${wateredLast90 == 1 ? 'day' : 'days'}',
+                        accent: primary,
+                        isDark: isDark,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _GuideStatBox(
+                        label: 'Hydration',
+                        value: wateredToday ? 'Fresh' : hydration.label,
+                        accent: hydrationColor,
+                        isDark: isDark,
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 20),
+
+                Text(
+                  'GROWTH STAGES',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 10),
+
+                // 6-stage progression grid
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: GratitudeTreeStage.values.map((s) {
+                    final currentIdx = GratitudeTreeStage.values.indexOf(stage);
+                    final idx = GratitudeTreeStage.values.indexOf(s);
+                    final isCurrent = idx == currentIdx;
+                    final isUnlocked = idx < currentIdx;
+
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 11,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? primary.withValues(alpha: isDark ? 0.18 : 0.12)
+                            : theme.colorScheme.onSurface.withValues(
+                                alpha: isDark ? 0.05 : 0.04,
+                              ),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isCurrent
+                              ? primary.withValues(alpha: 0.55)
+                              : Colors.transparent,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isUnlocked
+                                ? Icons.check_circle_rounded
+                                : isCurrent
+                                ? Icons.eco_rounded
+                                : Icons.circle_outlined,
+                            size: 14,
+                            color: isCurrent || isUnlocked
+                                ? primary
+                                : theme.colorScheme.onSurfaceVariant.withValues(
+                                    alpha: 0.45,
+                                  ),
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            s.label,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: isCurrent
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                              color: isCurrent
+                                  ? primary
+                                  : isUnlocked
+                                  ? theme.colorScheme.onSurface
+                                  : theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${s.minScore}+',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              fontSize: 10.5,
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.7),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+
+                const SizedBox(height: 18),
+
+                // Compact rhythm card
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurface.withValues(
+                      alpha: isDark ? 0.04 : 0.03,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: theme.colorScheme.onSurface.withValues(
+                        alpha: isDark ? 0.09 : 0.07,
+                      ),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'HOW IT GROWS',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: primary,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.9,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _GuideBullet(
+                        icon: Icons.water_drop_rounded,
+                        color: isDark
+                            ? const Color(0xFF38BDF8)
+                            : const Color(0xFF0284C7),
+                        text: isPro
+                            ? 'Share an update, log a check-in, or tap Water daily to grow your tree.'
+                            : 'Log a daily check-in or tap Water Tree each day to keep it lush and growing.',
+                      ),
+                      const SizedBox(height: 6),
+                      _GuideBullet(
+                        icon: Icons.wb_sunny_outlined,
+                        color: thirstyOlive,
+                        text:
+                            '2–3 missed days: your tree feels thirsty (grace period — no growth lost).',
+                      ),
+                      const SizedBox(height: 6),
+                      _GuideBullet(
+                        icon: Icons.spa_outlined,
+                        color: dryOchre,
+                        text:
+                            '4+ missed days: leaves shed gently, and one tap on Revive brings it right back.',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _GuideStatBox extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color accent;
+  final bool isDark;
+
+  const _GuideStatBox({
+    required this.label,
+    required this.value,
+    required this.accent,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface.withValues(
+          alpha: isDark ? 0.04 : 0.03,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: theme.colorScheme.onSurface.withValues(
+            alpha: isDark ? 0.09 : 0.07,
+          ),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontSize: 10.5,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: accent,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GuideBullet extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String text;
+
+  const _GuideBullet({
+    required this.icon,
+    required this.color,
+    required this.text,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 14, color: color),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
