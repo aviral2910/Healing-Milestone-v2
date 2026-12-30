@@ -230,7 +230,7 @@ class InteractionSection extends HookConsumerWidget {
             reserveLabelSpace: true, // Equalizes the gap between Share and Save
             onTap: () {
               FocusManager.instance.primaryFocus?.unfocus();
-              showShareOptions(context, story.storyId);
+              showStoryModelShareOptions(context, story);
             },
           ),
 
@@ -497,7 +497,7 @@ class InteractionSection extends HookConsumerWidget {
                   ),
                   onPressed: () {
                     FocusManager.instance.primaryFocus?.unfocus();
-                    showShareOptions(context, story.storyId);
+                    showStoryModelShareOptions(context, story);
                   },
                 ),
 
@@ -707,7 +707,7 @@ class InteractionSection extends HookConsumerWidget {
                 showLabel: showLabels,
                 onTap: () {
                   FocusManager.instance.primaryFocus?.unfocus();
-                  showShareOptions(context, story.storyId);
+                  showStoryModelShareOptions(context, story);
                 },
               ),
               // COMMENT BUTTON

@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import '../../../../core/router/app_routes.dart';
 import '../../../../core/widgets/shared_headers.dart';
 import '../../../../shared/widgets/guest_auth_wall.dart';
 import '../../../../shared/widgets/server_healing_loader.dart';
 import '../../../auth/data/auth_provider.dart';
+import '../../../milestone/presentation/providers/drafts_provider.dart';
+import '../../../milestone/presentation/providers/post_creation_state.dart';
 import '../../../posts/presentation/screens/post_screen.dart';
 import '../../../posts/presentation/screens/recommended_swipe_screen.dart';
 import '../../../awareness/presentation/screens/health_awareness_screen.dart';
@@ -73,6 +77,17 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
     final authState = ref.watch(authProvider).value;
     final hasAuthError = ref.watch(authProvider).hasError;
     final isAuthenticated = authState?.status == AuthStatus.authenticated;
+    final hasDrafts = isAuthenticated &&
+        ref.watch(draftsProvider.select((drafts) => drafts.isNotEmpty));
+
+    void handleCreateStory() {
+      if (!isAuthenticated) {
+        context.push(AppRoutes.login);
+        return;
+      }
+      ref.read(postCreationControllerProvider.notifier).reset();
+      context.push(AppRoutes.create);
+    }
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
@@ -86,6 +101,8 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
               CommonSliverAppBar(
                 isHeroEnabled: widget.isActiveTab,
                 onSearchTapped: widget.onSearchTapped,
+                onCreateStoryTapped: handleCreateStory,
+                hasDrafts: hasDrafts,
               ),
               SliverPersistentHeader(
                 pinned: true,

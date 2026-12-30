@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -318,35 +319,60 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen>
     }
   }
 
-  Future<void> _launchMaskedCallInBrowser() async {
-    // Use the Firebase Hosting domain so Android App Links (which claim
-    // healingmilestones.in) never intercept and loop back into the Flutter app,
-    // and open in full browser so WebRTC microphone permissions work cleanly.
-    final uri = Uri.parse(
-      'https://healingmilestones-6d4ef.web.app/tag/$_cleanCode',
+  static const _browserChannel = MethodChannel(
+    'com.genesisapps.healingmilestones/browser',
+  );
+
+  Future<void> _launchMaskedCallInBrowser({String target = 'driver'}) async {
+    // Open the live production domain (healingmilestones.in) directly in a real
+    // browser so it always hits the latest App Hosting deploy (with ICE masked
+    // calls) and never loops back into this app via Android App Links.
+    final query = target == 'ice' ? '?target=ice' : '';
+    final liveUri = Uri.parse(
+      'https://healingmilestones.in/tag/$_cleanCode$query',
+    );
+
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final opened = await _browserChannel.invokeMethod<bool>(
+          'openInBrowser',
+          {'url': liveUri.toString()},
+        );
+        if (opened == true) return;
+      } catch (_) {
+        // Channel unavailable (e.g. before a full native rebuild) — fall through
+      }
+    } else {
+      try {
+        final opened = await launchUrl(
+          liveUri,
+          mode: LaunchMode.inAppBrowserView,
+        );
+        if (opened) return;
+      } catch (_) {}
+    }
+
+    // Fallback: open Firebase Hosting URL externally so Android App Links on
+    // healingmilestones.in cannot loop back into the app.
+    final fallbackUri = Uri.parse(
+      'https://healingmilestones-6d4ef.web.app/tag/$_cleanCode$query',
     );
     try {
       final opened = await launchUrl(
-        uri,
+        fallbackUri,
         mode: LaunchMode.externalApplication,
       );
-      if (!opened) {
-        await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-      }
-    } catch (_) {
-      try {
-        await launchUrl(uri, mode: LaunchMode.inAppBrowserView);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Could not open private call screen. Try sending a Push or WhatsApp alert below.',
-              ),
-            ),
-          );
-        }
-      }
+      if (opened) return;
+    } catch (_) {}
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open private call screen. Try sending a Push or WhatsApp alert below.',
+          ),
+        ),
+      );
     }
   }
 
@@ -2548,7 +2574,8 @@ class _VehicleTagScanScreenState extends ConsumerState<VehicleTagScanScreen>
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton.icon(
-                        onPressed: _launchMaskedCallInBrowser,
+                        onPressed: () =>
+                            _launchMaskedCallInBrowser(target: 'ice'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: theme.colorScheme.error,
                           foregroundColor: Colors.white,

@@ -2,6 +2,8 @@ package com.genesisapps.healingmilestones
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.ContactsContract
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -11,6 +13,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val contactChannel = "com.genesisapps.healingmilestones/contact_card"
+    private val browserChannel = "com.genesisapps.healingmilestones/browser"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -29,6 +32,76 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, browserChannel)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "openInBrowser") {
+                    val url = call.argument<String>("url")
+                    if (url.isNullOrBlank()) {
+                        result.success(false)
+                        return@setMethodCallHandler
+                    }
+                    result.success(openUrlInBrowserApp(url))
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun openUrlInBrowserApp(url: String): Boolean {
+        val uri = Uri.parse(url)
+        val probeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+        }
+
+        val candidates = mutableListOf<String>()
+        val defaultResolve = packageManager.resolveActivity(
+            probeIntent,
+            PackageManager.MATCH_DEFAULT_ONLY
+        )
+        val defaultPkg = defaultResolve?.activityInfo?.packageName
+        if (!defaultPkg.isNullOrBlank() && defaultPkg != packageName && defaultPkg != "android") {
+            candidates.add(defaultPkg)
+        }
+
+        val allBrowsers = packageManager.queryIntentActivities(
+            probeIntent,
+            PackageManager.MATCH_ALL
+        )
+        for (info in allBrowsers) {
+            val pkg = info.activityInfo?.packageName
+            if (!pkg.isNullOrBlank() && pkg != packageName && !candidates.contains(pkg)) {
+                candidates.add(pkg)
+            }
+        }
+
+        for (pkg in listOf(
+            "com.android.chrome",
+            "com.sec.android.app.sbrowser",
+            "org.mozilla.firefox",
+            "com.microsoft.emmx"
+        )) {
+            if (!candidates.contains(pkg)) {
+                candidates.add(pkg)
+            }
+        }
+
+        for (pkg in candidates) {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            try {
+                startActivity(intent)
+                return true
+            } catch (_: ActivityNotFoundException) {
+                // Try next installed browser
+            } catch (_: SecurityException) {
+                // Try next installed browser
+            }
+        }
+        return false
     }
 
     private fun openVcardOrInsert(path: String, name: String, phone: String): Boolean {

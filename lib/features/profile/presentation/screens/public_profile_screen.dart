@@ -156,7 +156,11 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
                           icon: const Icon(Icons.share_outlined, size: 21),
                           onPressed: () {
                             HapticFeedback.selectionClick();
-                            showProfileShareOptions(context, user.userId);
+                            showProfileShareOptions(
+                              context,
+                              user.userId,
+                              displayName: user.displayName,
+                            );
                           },
                         ),
                         if (currentUser != null && !isSelf)

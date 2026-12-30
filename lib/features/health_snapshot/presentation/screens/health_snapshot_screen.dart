@@ -892,6 +892,8 @@ class _SnapshotOptionsSheet extends ConsumerWidget {
                                             'View my Health Snapshot: ${view.name}',
                                         qrBottomText:
                                             'Scan to view health snapshot',
+                                        badge: 'Health Snapshot',
+                                        title: view.name,
                                       );
                                     },
                               );

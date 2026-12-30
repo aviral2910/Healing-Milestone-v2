@@ -1,8 +1,8 @@
 import 'package:go_router/go_router.dart';
 
+import 'package:healing_milestones/core/router/app_routes.dart';
 import '../../data/models/journey_models.dart';
 import 'package:healing_milestones/shared/utils/share_utils.dart';
-import 'package:healing_milestones/shared/widgets/qr_share_preview.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/presentation/widgets/healing_error_view.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -92,15 +92,50 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final bool isPublicView = !widget.isMine;
+    final milestonesHeaderAsync = ref.watch(
+      paginatedJourneyMilestonesProvider(
+        widget.journeyId,
+        isPublic: isPublicView,
+      ),
+    );
+    final headerMilestones = milestonesHeaderAsync.value?.items ?? const [];
+    final String resolvedTitle =
+        (widget.title.trim().isNotEmpty && widget.title != 'Journey')
+        ? widget.title
+        : (headerMilestones.isNotEmpty &&
+                  (headerMilestones.first.journeyTitle?.trim().isNotEmpty ??
+                      false)
+              ? headerMilestones.first.journeyTitle!.trim()
+              : widget.title);
+    final bool effectiveIsMine =
+        widget.isMine ||
+        (headerMilestones.isNotEmpty && headerMilestones.first.isMine);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go(AppRoutes.home);
+        }
+      },
+      child: Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       body: NotificationListener<ScrollNotification>(
         onNotification: (ScrollNotification scrollInfo) {
           if (scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent - 200) {
-            ref.read(paginatedJourneyMilestonesProvider(widget.journeyId).notifier).fetchNextPage();
+            ref
+                .read(
+                  paginatedJourneyMilestonesProvider(
+                    widget.journeyId,
+                    isPublic: isPublicView,
+                  ).notifier,
+                )
+                .fetchNextPage();
           }
           return false;
         },
@@ -110,11 +145,21 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
           SliverAppBar(
             expandedHeight: 140,
             pinned: true,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go(AppRoutes.home);
+                }
+              },
+            ),
             backgroundColor: theme.scaffoldBackgroundColor.withValues(
               alpha: 0.8,
             ),
             actions: [
-              if (widget.isMine)
+              if (effectiveIsMine)
                 _isUpdatingVisibility
                     ? const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 16.0),
@@ -125,17 +170,29 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                         tooltip: 'Change Visibility',
                         onPressed: _showVisibilityBottomSheet,
                       ),
-              if (_currentVisibility == MilestoneVisibility.public || _currentVisibility == MilestoneVisibility.anonymous)
+              if (!effectiveIsMine ||
+                  _currentVisibility == MilestoneVisibility.public ||
+                  _currentVisibility == MilestoneVisibility.anonymous)
                 IconButton(
                   icon: const Icon(Icons.share_outlined),
                   tooltip: 'Share Journey',
                   onPressed: () {
-                    showJourneyShareOptions(context, widget.journeyId, widget.title, isMine: widget.isMine);
+                    showJourneyShareOptions(
+                      context,
+                      widget.journeyId,
+                      resolvedTitle,
+                      isMine: effectiveIsMine,
+                    );
                   },
                 ),
               Consumer(
                 builder: (context, ref, child) {
-                  final milestonesAsync = ref.watch(paginatedJourneyMilestonesProvider(widget.journeyId));
+                  final milestonesAsync = ref.watch(
+                    paginatedJourneyMilestonesProvider(
+                      widget.journeyId,
+                      isPublic: isPublicView,
+                    ),
+                  );
                   final milestones = milestonesAsync.value?.items ?? [];
                   final isCompleted = milestones.isNotEmpty && milestones.first.isClosure;
                   if (isCompleted) {
@@ -161,6 +218,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                       ),
                     );
                   }
+                  if (!effectiveIsMine) return const SizedBox.shrink();
                   return IconButton(
                     icon: Icon(Icons.check_circle_outline_rounded, color: theme.colorScheme.primary),
                     tooltip: 'Complete Journey',
@@ -192,7 +250,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   Text(
-                    widget.title,
+                    resolvedTitle,
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                       letterSpacing: -0.5,
@@ -269,11 +327,14 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
           Consumer(
             builder: (context, ref, child) {
               final milestonesAsync = ref.watch(
-                paginatedJourneyMilestonesProvider(widget.journeyId),
+                paginatedJourneyMilestonesProvider(
+                  widget.journeyId,
+                  isPublic: isPublicView,
+                ),
               );
               return milestonesAsync.when(
                 data: (state) {
-                        final milestones = state.items;
+                  final milestones = state.items;
                   if (milestones.isEmpty) {
                     return SliverToBoxAdapter(
                       child: Center(
@@ -290,14 +351,18 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                               ),
                               const SizedBox(height: 16),
                               Text(
-                                'Your journey starts here.',
+                                effectiveIsMine
+                                    ? 'Your journey starts here.'
+                                    : 'No public check-ins yet.',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Tap the + button to log your first step.',
+                                effectiveIsMine
+                                    ? 'Tap the + button to log your first step.'
+                                    : 'This journey has no public milestones to display right now.',
                                 textAlign: TextAlign.center,
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
@@ -343,7 +408,12 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                 error: (err, stack) => SliverToBoxAdapter(
                   child: HealingErrorView(
                     error: err,
-                    onRetry: () => ref.invalidate(paginatedJourneyMilestonesProvider(widget.journeyId)),
+                    onRetry: () => ref.invalidate(
+                      paginatedJourneyMilestonesProvider(
+                        widget.journeyId,
+                        isPublic: isPublicView,
+                      ),
+                    ),
                   ),
                 ),
               );
@@ -352,9 +422,16 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
         ],
       ),
       ),
-      floatingActionButton: Consumer(
+      floatingActionButton: !effectiveIsMine
+          ? null
+          : Consumer(
         builder: (context, ref, child) {
-          final milestonesAsync = ref.watch(paginatedJourneyMilestonesProvider(widget.journeyId));
+          final milestonesAsync = ref.watch(
+            paginatedJourneyMilestonesProvider(
+              widget.journeyId,
+              isPublic: isPublicView,
+            ),
+          );
           final milestones = milestonesAsync.value?.items ?? [];
           final isCompleted = milestones.isNotEmpty && milestones.first.isClosure;
           
@@ -404,6 +481,7 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
             ),
           );
         },
+      ),
       ),
     );
   }

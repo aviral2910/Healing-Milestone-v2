@@ -1,7 +1,8 @@
-import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/logo/healing_milestone_logo.dart';
 import 'package:healing_milestones/features/settings/presentation/screens/settings_screen.dart';
 import 'package:healing_milestones/features/accessibility/data/accessibility_providers.dart';
@@ -11,12 +12,16 @@ class CommonSliverAppBar extends ConsumerWidget {
   final bool isHeroEnabled;
   final bool isVisible;
   final VoidCallback? onSearchTapped;
+  final VoidCallback? onCreateStoryTapped;
+  final bool hasDrafts;
 
   const CommonSliverAppBar({
     Key? key,
     this.isHeroEnabled = false,
     this.isVisible = true,
     this.onSearchTapped,
+    this.onCreateStoryTapped,
+    this.hasDrafts = false,
   }) : super(key: key);
 
   @override
@@ -33,6 +38,42 @@ class CommonSliverAppBar extends ConsumerWidget {
       backgroundColor: theme.scaffoldBackgroundColor,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
+      leading: onCreateStoryTapped != null
+          ? IconButton(
+              tooltip: hasDrafts ? 'Create Story (drafts saved)' : 'Create Story',
+              onPressed: () {
+                HapticFeedback.selectionClick();
+                onCreateStoryTapped!();
+              },
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    Icons.add_rounded,
+                    size: 26,
+                    color: theme.colorScheme.onSurface,
+                  ),
+                  if (hasDrafts)
+                    Positioned(
+                      right: -1,
+                      top: -1,
+                      child: Container(
+                        width: 7.5,
+                        height: 7.5,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: theme.scaffoldBackgroundColor,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            )
+          : null,
       title: HealingMilestonesLogoWidget(),
       actions: [
         if (onSearchTapped != null)

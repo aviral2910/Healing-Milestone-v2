@@ -499,7 +499,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen>
                                 tooltip: 'Share Profile',
                                 onTap: () {
                                   HapticFeedback.selectionClick();
-                                  showProfileShareOptions(context, user.userId);
+                                  showProfileShareOptions(
+                                    context,
+                                    user.userId,
+                                    displayName: user.displayName,
+                                  );
                                 },
                               ),
                             ],

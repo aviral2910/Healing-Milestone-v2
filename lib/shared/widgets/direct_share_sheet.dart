@@ -29,6 +29,7 @@ class DirectShareSheet extends ConsumerStatefulWidget {
   final String? previewTitle;
   final String? previewSubtitle;
   final String? copyableText;
+  final String? copyLinkText;
   final String? shareSubject;
   final String? headerNotice;
   final String shareUrl;
@@ -46,6 +47,7 @@ class DirectShareSheet extends ConsumerStatefulWidget {
     this.previewTitle,
     this.previewSubtitle,
     this.copyableText,
+    this.copyLinkText,
     this.shareSubject,
     this.headerNotice,
     required this.shareUrl,
@@ -822,8 +824,13 @@ class _DirectShareSheetState extends ConsumerState<DirectShareSheet> {
                             icon: Icons.link_rounded,
                             label: 'Copy Link',
                             onTap: () {
+                              final textToCopy =
+                                  (widget.copyLinkText?.trim().isNotEmpty ==
+                                      true)
+                                  ? widget.copyLinkText!.trim()
+                                  : widget.shareUrl;
                               Clipboard.setData(
-                                ClipboardData(text: widget.shareUrl),
+                                ClipboardData(text: textToCopy),
                               );
                               Navigator.pop(context);
                               ScaffoldMessenger.of(context).showSnackBar(
@@ -864,6 +871,9 @@ class _DirectShareSheetState extends ConsumerState<DirectShareSheet> {
                                         shareUrl: widget.shareUrl,
                                         shareText: widget.shareText,
                                         qrBottomText: widget.qrBottomText,
+                                        badge: widget.previewBadge,
+                                        title: widget.previewTitle,
+                                        subtitle: widget.previewSubtitle,
                                       );
                                     },
                               );
