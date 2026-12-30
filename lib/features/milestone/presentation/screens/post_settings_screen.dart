@@ -48,6 +48,8 @@ String _toTitleCase(String text) {
 
   XFile? _selectedImage;
   bool _isUploading = false;
+  bool _isSavingDraft = false;
+  bool _didPublish = false;
 
   final TextEditingController _tagController = TextEditingController();
   List<String> _selectedTags = [];
@@ -72,11 +74,68 @@ String _toTitleCase(String text) {
         _selectedUsers = List.from(state.selectedUsers);
         _isAnonymous = state.isAnonymous;
         _selectedType = state.type;
-        if (state.imagePath != null && state.imagePath!.isNotEmpty) {
-          // We might not have a local XFile, but we can rely on state.imagePath for network URLs
+        if (state.imagePath != null &&
+            state.imagePath!.isNotEmpty &&
+            !state.imagePath!.startsWith('http')) {
+          final localFile = File(state.imagePath!);
+          if (localFile.existsSync()) {
+            _selectedImage = XFile(state.imagePath!);
+          }
         }
       });
     });
+  }
+
+  void _syncSettingsToController({bool commitPendingTag = false}) {
+    final tags = List<String>.from(_selectedTags);
+    if (commitPendingTag) {
+      final pending = _tagController.text.trim();
+      if (pending.isNotEmpty) {
+        for (var raw in pending.split(RegExp(r'[\s,]+'))) {
+          final clean = _toTitleCase(raw.replaceAll('#', ''));
+          if (clean.isNotEmpty && !tags.contains(clean)) {
+            tags.add(clean);
+          }
+        }
+      }
+    }
+
+    final notifier = ref.read(postCreationControllerProvider.notifier);
+    notifier.updateTags(tags);
+    notifier.updateUsers(List<UserModel>.from(_selectedUsers));
+    notifier.toggleAnonymous(_isAnonymous);
+    notifier.updateType(_selectedType);
+
+    if (_selectedImage != null) {
+      notifier.updateImagePath(_selectedImage!.path);
+    } else if (_removeExistingImage) {
+      notifier.updateImagePath(null);
+    }
+  }
+
+  Future<void> _saveDraftFromSettings() async {
+    if (_isSavingDraft || _isUploading) return;
+    HapticFeedback.mediumImpact();
+    _syncSettingsToController(commitPendingTag: true);
+
+    setState(() => _isSavingDraft = true);
+    final saved = await ref
+        .read(postCreationControllerProvider.notifier)
+        .saveDraftManually();
+    if (!mounted) return;
+    setState(() => _isSavingDraft = false);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          saved
+              ? 'Saved to Drafts'
+              : 'Write a title or story first to save a draft.',
+        ),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   @override
@@ -224,17 +283,18 @@ String _toTitleCase(String text) {
       // Refresh the feeds in the background to speed up UI
       ref.read(paginatedStoriesProvider.notifier).refresh();
       ref.invalidate(userStoriesProvider(user.userId));
-      if (ref.read(postCreationControllerProvider).draftId != null) {
-        ref
-            .read(draftsProvider.notifier)
-            .deleteDraft(ref.read(postCreationControllerProvider).draftId!);
+      final wasEditing = postState.isEditing;
+      if (postState.draftId != null) {
+        await ref.read(draftsProvider.notifier).deleteDraft(postState.draftId!);
       }
+      _didPublish = true;
+      ref.read(postCreationControllerProvider.notifier).reset();
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              ref.read(postCreationControllerProvider).isEditing
+              wasEditing
                   ? 'Post updated successfully!'
                   : 'Post published successfully!',
               style: TextStyle(
@@ -246,12 +306,14 @@ String _toTitleCase(String text) {
             behavior: SnackBarBehavior.floating,
           ),
         );
-        // Pop both PostSettingsScreen and PostManualScreen to return to where we started (usually Home)
-        int count = 0;
-        Navigator.of(context).popUntil((_) => count++ >= 2);
-        
-        // Switch the Bottom Navigation Bar to the Profile (Vault) tab!
-        ref.read(homeTabProvider.notifier).state = 4;
+        if (wasEditing) {
+          int count = 0;
+          Navigator.of(context).popUntil((_) => count++ >= 2);
+        } else {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          // Switch the Bottom Navigation Bar to the Profile tab!
+          ref.read(homeTabProvider.notifier).state = 4;
+        }
       }
     } catch (e) {
       if (mounted) {
@@ -441,43 +503,78 @@ String _toTitleCase(String text) {
       _selectedType = StoryType.story;
     }
 
-    return Scaffold(
+    final postState = ref.watch(postCreationControllerProvider);
+    final hasRemoteCover =
+        !_removeExistingImage &&
+        (postState.imagePath?.isNotEmpty ?? false) &&
+        postState.imagePath!.startsWith('http');
+    final hasAnyCover = _selectedImage != null || hasRemoteCover;
+
+    return PopScope(
+      canPop: true,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && !_didPublish) {
+          _syncSettingsToController();
+        }
+      },
+      child: Scaffold(
       extendBody: true,
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          ref.read(postCreationControllerProvider).isEditing
-              ? 'Edit Story'
-              : 'Create a Post',
+          postState.isEditing ? 'Edit Story' : 'Post Details',
         ),
         centerTitle: true,
         leading: IconButton(
           icon: Icon(
-            Icons.close,
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
             color: Theme.of(context).colorScheme.onSurface,
           ),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () {
+            _syncSettingsToController();
+            Navigator.of(context).pop();
+          },
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.save_outlined),
-            tooltip: 'Save Draft',
-            onPressed: () async {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: const Text('Draft saved manually.'),
-                    behavior: SnackBarBehavior.floating,
+          if (!postState.isEditing)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Center(
+                child: TextButton.icon(
+                  onPressed: (_isSavingDraft || _isUploading)
+                      ? null
+                      : _saveDraftFromSettings,
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.primary,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(100),
                     ),
                   ),
-                );
-              }
-            },
-          ),
+                  icon: _isSavingDraft
+                      ? SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.primary,
+                          ),
+                        )
+                      : const Icon(Icons.save_outlined, size: 17),
+                  label: const Text(
+                    'Save Draft',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
       bottomNavigationBar: Container(
@@ -548,16 +645,7 @@ String _toTitleCase(String text) {
               onTap: _pickImage,
               child: Container(
                 width: double.infinity,
-                height:
-                    (_selectedImage == null &&
-                        ((ref
-                                    .read(postCreationControllerProvider)
-                                    .imagePath
-                                    ?.isEmpty ??
-                                true) ??
-                            true || _removeExistingImage))
-                    ? 180
-                    : 250,
+                height: !hasAnyCover ? 180 : 250,
                 margin: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   color: Theme.of(context).colorScheme.surface,
@@ -573,24 +661,12 @@ String _toTitleCase(String text) {
                             BlendMode.darken,
                           ),
                         )
-                      : (ref.read(postCreationControllerProvider).isEditing &&
-                            (ref
-                                        .read(postCreationControllerProvider)
-                                        .imagePath ??
-                                    "")
-                                .isNotEmpty &&
-                            (ref
-                                        .read(postCreationControllerProvider)
-                                        .imagePath ??
-                                    "")
-                                .startsWith('http') &&
-                            !_removeExistingImage)
+                      : hasRemoteCover
                       ? DecorationImage(
                           image: CachedNetworkImageProvider(
-                            (ref
-                                    .read(postCreationControllerProvider)
-                                    .imagePath ??
-                                ""), maxHeight: 200),
+                            postState.imagePath!,
+                            maxHeight: 200,
+                          ),
                           fit: BoxFit.cover,
                           colorFilter: ColorFilter.mode(
                             Theme.of(
@@ -600,28 +676,14 @@ String _toTitleCase(String text) {
                           ),
                         )
                       : null,
-                  border:
-                      (_selectedImage == null &&
-                          ((ref
-                                      .read(postCreationControllerProvider)
-                                      .imagePath
-                                      ?.isEmpty ??
-                                  true) ??
-                              true || _removeExistingImage))
+                  border: !hasAnyCover
                       ? Border.all(
                           color: Theme.of(context).dividerColor,
                           width: 1.5,
                         )
                       : null,
                 ),
-                child:
-                    (_selectedImage == null &&
-                        ((ref
-                                    .read(postCreationControllerProvider)
-                                    .imagePath
-                                    ?.isEmpty ??
-                                true) ??
-                            true || _removeExistingImage))
+                child: !hasAnyCover
                     ? Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -722,6 +784,7 @@ String _toTitleCase(String text) {
           ],
         ),
       ),
+    ),
     );
   }
 }

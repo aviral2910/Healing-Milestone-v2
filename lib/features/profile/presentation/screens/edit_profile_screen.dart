@@ -1,18 +1,19 @@
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:healing_milestones/core/router/app_routes.dart';
-import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:healing_milestones/core/models/user_model.dart';
-import 'package:healing_milestones/features/auth/data/auth_provider.dart';
-import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
-import 'dart:io';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+
+import 'package:healing_milestones/core/models/user_model.dart';
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
+import 'package:healing_milestones/core/router/app_routes.dart';
+import 'package:healing_milestones/core/theme/app_theme.dart';
+import 'package:healing_milestones/features/auth/data/auth_provider.dart';
 import 'package:healing_milestones/features/posts/data/story_providers.dart';
+import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
 class EditProfileScreen extends ConsumerStatefulWidget {
@@ -34,9 +35,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   late TextEditingController _servicesController;
   late TextEditingController _registrationController;
 
-  Timer? _debounce;
-  String? _originalUsername;
   bool _isUploadingProfilePic = false;
+  bool _isSaving = false;
 
   final ValueNotifier<bool> _hasChangesNotifier = ValueNotifier(false);
 
@@ -48,7 +48,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final user = ref.read(currentUserProvider);
     if (user == null) return false;
 
-    return _nameController.text.trim() != (user.displayName) ||
+    return _nameController.text.trim() != user.displayName ||
         _bioController.text.trim() != (user.bio ?? '') ||
         _phoneController.text.trim() != (user.phoneNumber ?? '') ||
         _specialtyController.text.trim() != (user.specialty ?? '') ||
@@ -61,7 +61,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   void initState() {
     super.initState();
     final user = ref.read(currentUserProvider);
-    _originalUsername = user?.username;
     _nameController = TextEditingController(text: user?.displayName ?? '');
     _usernameController = TextEditingController(text: user?.username ?? '');
     _bioController = TextEditingController(text: user?.bio ?? '');
@@ -69,8 +68,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _specialtyController = TextEditingController(text: user?.specialty ?? '');
     _licenseController = TextEditingController(text: user?.licenseNumber ?? '');
     _servicesController = TextEditingController(text: user?.services ?? '');
-    _registrationController =
-        TextEditingController(text: user?.registrationNumber ?? '');
+    _registrationController = TextEditingController(
+      text: user?.registrationNumber ?? '',
+    );
 
     _nameController.addListener(_onFieldChanged);
     _bioController.addListener(_onFieldChanged);
@@ -99,18 +99,20 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     _licenseController.dispose();
     _servicesController.dispose();
     _registrationController.dispose();
-    _debounce?.cancel();
+    _hasChangesNotifier.dispose();
     super.dispose();
   }
 
+  Future<void> _saveChanges() async {
+    if (_isSaving || !_formKey.currentState!.validate()) return;
 
-  void _saveChanges() async {
-    if (_formKey.currentState!.validate()) {
-      // (Username check removed since it's read-only)
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
 
-      final user = ref.read(currentUserProvider);
-      if (user == null) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _isSaving = true);
 
+    try {
       final updatedUser = user.copyWith(
         displayName: _nameController.text.trim(),
         username: _usernameController.text.trim().toLowerCase(),
@@ -130,10 +132,18 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         );
         context.pop();
       }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update profile: $e')),
+        );
+      }
     }
   }
 
   Future<void> _pickAndUploadImage() async {
+    HapticFeedback.selectionClick();
     final picker = ImagePicker();
     final pickedFile = await picker.pickImage(
       source: ImageSource.gallery,
@@ -142,9 +152,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     if (pickedFile == null) return;
 
-    setState(() {
-      _isUploadingProfilePic = true;
-    });
+    setState(() => _isUploadingProfilePic = true);
 
     try {
       final user = ref.read(currentUserProvider);
@@ -174,129 +182,189 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isUploadingProfilePic = false;
-        });
+        setState(() => _isUploadingProfilePic = false);
       }
     }
   }
 
-  InputDecoration _buildInputDecoration(String hint, IconData icon,
-      {Widget? suffixIcon}) {
+  InputDecoration _buildInputDecoration(
+    BuildContext context,
+    String label,
+    IconData icon, {
+    Widget? suffixIcon,
+    bool readOnly = false,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final coral = isDark ? const Color(0xFFE56B6F) : const Color(0xFFD1434B);
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.10 : 0.08,
+    );
+
     return InputDecoration(
-      hintText: hint,
-      labelText: hint,
-      hintStyle:
-          TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey).withValues(alpha: 0.7)),
-      labelStyle: TextStyle(color: (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey)),
-      prefixIcon: Icon(icon, color: Theme.of(context).colorScheme.primary),
+      labelText: label,
+      hintText: label,
+      hintStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+      ),
+      labelStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+      prefixIcon: Icon(
+        icon,
+        size: 20,
+        color: readOnly
+            ? theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.55)
+            : primary,
+      ),
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: Theme.of(context).cardColor,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      fillColor: readOnly
+          ? theme.colorScheme.surface.withValues(alpha: 0.55)
+          : theme.colorScheme.surface,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: hairline),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide.none,
+        borderSide: BorderSide(color: hairline),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+        borderSide: BorderSide(
+          color: primary.withValues(alpha: 0.75),
+          width: 1.4,
+        ),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(
-            color: Colors.redAccent.withValues(alpha: 0.5), width: 1.5),
+        borderSide: BorderSide(color: coral, width: 1.3),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide(color: coral, width: 1.4),
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(BuildContext context, String title) {
+    final theme = Theme.of(context);
+    return Text(
+      title,
+      style: theme.textTheme.labelSmall?.copyWith(
+        fontSize: 11.5,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 1.0,
+        color: theme.colorScheme.onSurfaceVariant,
       ),
     );
   }
 
   Widget _buildLinkButton({
+    required BuildContext context,
     required IconData icon,
     required String title,
     required String subtitle,
     VoidCallback? onTap,
     bool isLinked = false,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color:
-                Theme.of(context).colorScheme.primary.withValues(alpha: isLinked ? 0.6 : 0.3),
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.10 : 0.08,
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: isLinked ? primary.withValues(alpha: 0.32) : hairline,
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primary
-                    .withValues(alpha: isLinked ? 0.2 : 0.1),
-                shape: BoxShape.circle,
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: primary.withValues(alpha: isDark ? 0.14 : 0.10),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 20, color: primary),
               ),
-              child: Icon(icon, color: Theme.of(context).colorScheme.primary),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Text(
-                        title,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 16,
-                            color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
-                      ),
-                      if (isLinked) ...[
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color:
-                                Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(4),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
-                          child: Text('Linked',
-                              style: TextStyle(
-                                  color: Theme.of(context).colorScheme.primary,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold)),
                         ),
-                      ]
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                        color: isLinked
-                            ? Theme.of(context).colorScheme.primary
-                            : (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey),
-                        fontSize: 13),
-                  ),
-                ],
+                        if (isLinked) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: primary.withValues(
+                                alpha: isDark ? 0.16 : 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(100),
+                            ),
+                            child: Text(
+                              'Linked',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: primary,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            if (isLinked)
-              Icon(Icons.check_circle,
-                  size: 20, color: Theme.of(context).colorScheme.primary)
-            else
-              Icon(Icons.arrow_forward_ios,
-                  size: 16, color: (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey)),
-          ],
+              const SizedBox(width: 8),
+              if (isLinked)
+                Icon(Icons.check_circle_rounded, size: 20, color: primary)
+              else
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -304,15 +372,21 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
+
     final user = ref.watch(currentUserProvider);
     final authState = ref.watch(authProvider).value;
     final authUser = authState?.authUser;
 
     if (user == null) {
       return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: Center(
-            child: const AppLoader.small()),
+        backgroundColor: theme.scaffoldBackgroundColor,
+        body: const Center(child: AppLoader.small()),
       );
     }
 
@@ -320,220 +394,297 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final isPro = user.role == UserRole.healthcareProfessional;
     final isMember = user.role == UserRole.member;
 
-    // Check credentials logic
     final hasEmail = authUser?.email != null && authUser!.email!.isNotEmpty;
     final hasPhone =
         authUser?.phoneNumber != null && authUser!.phoneNumber!.isNotEmpty;
 
-    // (Username logic removed since it is read-only)
-
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
-        title: Text('Edit Profile',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600, color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white))),
-        centerTitle: true,
+        backgroundColor: theme.scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        iconTheme: IconThemeData(color: Theme.of(context).colorScheme.primary),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
+          onPressed: () => context.pop(),
+        ),
+        title: Text(
+          'Edit Profile',
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
+        ),
+        centerTitle: false,
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24.0, 0, 24.0, 24.0),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: _hasChangesNotifier,
-            builder: (context, hasChanges, child) {
-              return FilledButton(
-                onPressed: hasChanges ? _saveChanges : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor:
-                      hasChanges ? Theme.of(context).colorScheme.primary : Theme.of(context).cardColor,
-                  foregroundColor: hasChanges
-                      ? Theme.of(context).scaffoldBackgroundColor
-                      : (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey).withValues(alpha: 0.5),
-                  disabledBackgroundColor: Theme.of(context).cardColor,
-                  disabledForegroundColor:
-                      (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey).withValues(alpha: 0.5),
-                  padding: const EdgeInsets.symmetric(vertical: 18),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: theme.scaffoldBackgroundColor,
+          border: Border(top: BorderSide(color: hairline)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _hasChangesNotifier,
+              builder: (context, hasChanges, child) {
+                final bool active = hasChanges && !_isSaving;
+                return Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(100),
+                  child: Ink(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      gradient: active
+                          ? AppTheme.primaryGradient(context)
+                          : null,
+                      color: active
+                          ? null
+                          : theme.colorScheme.onSurface.withValues(
+                              alpha: isDark ? 0.10 : 0.08,
+                            ),
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                    child: InkWell(
+                      onTap: active ? _saveChanges : null,
+                      borderRadius: BorderRadius.circular(100),
+                      child: Center(
+                        child: _isSaving
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: AppLoader.small(),
+                              )
+                            : Text(
+                                'Save Changes',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: active
+                                      ? theme.colorScheme.onPrimary
+                                      : theme.colorScheme.onSurface.withValues(
+                                          alpha: 0.38,
+                                        ),
+                                ),
+                              ),
+                      ),
+                    ),
                   ),
-                ),
-                child: const Text(
-                  'Save Changes',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Profile Picture Placeholder
+              // Avatar Picker
               Center(
-                child: GestureDetector(
-                  onTap: _isUploadingProfilePic ? null : _pickAndUploadImage,
-                  child: Stack(
-                    children: [
-                      AppAvatar(
-                        imageUrl: user.profilePicture,
-                        radius: 50,
-                        role: user.role,
-                        showRing: true,
+                child: Column(
+                  children: [
+                    GestureDetector(
+                      onTap: _isUploadingProfilePic
+                          ? null
+                          : _pickAndUploadImage,
+                      child: Stack(
+                        children: [
+                          AppAvatar(
+                            imageUrl: user.profilePicture,
+                            radius: 48,
+                            role: user.role,
+                            showRing: true,
+                          ),
+                          if (_isUploadingProfilePic)
+                            Positioned.fill(
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: theme.scaffoldBackgroundColor
+                                      .withValues(alpha: 0.55),
+                                  shape: (isPro || isOrg)
+                                      ? BoxShape.rectangle
+                                      : BoxShape.circle,
+                                  borderRadius: (isPro || isOrg)
+                                      ? BorderRadius.circular(24)
+                                      : null,
+                                ),
+                                child: const Center(child: AppLoader.small()),
+                              ),
+                            )
+                          else
+                            Positioned(
+                              bottom: 0,
+                              right: 0,
+                              child: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  gradient: AppTheme.primaryGradient(context),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: theme.scaffoldBackgroundColor,
+                                    width: 3,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.camera_alt_rounded,
+                                  size: 15,
+                                  color: theme.colorScheme.onPrimary,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      if (_isUploadingProfilePic)
-                        Positioned.fill(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).scaffoldBackgroundColor.withValues(alpha: 0.5),
-                              shape: (user.role.toString().toLowerCase().contains('healthcareprofessional') || user.role.toString().toLowerCase().contains('organi')) ? BoxShape.rectangle : BoxShape.circle,
-                              borderRadius: (user.role.toString().toLowerCase().contains('healthcareprofessional') || user.role.toString().toLowerCase().contains('organi')) ? BorderRadius.circular(20) : null,
-                            ),
-                            child: Center(
-                              child: const AppLoader.small(),
-                            ),
-                          ),
-                        ),
-                      if (!_isUploadingProfilePic)
-                        Positioned(
-                          bottom: 0,
-                          right: 0,
-                          child: Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary,
-                              shape: BoxShape.circle,
-                              border:
-                                  Border.all(color: Theme.of(context).scaffoldBackgroundColor, width: 3),
-                            ),
-                            child: Icon(Icons.camera_alt,
-                                size: 16, color: Theme.of(context).scaffoldBackgroundColor),
-                          ),
-                        ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Tap to change photo',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
 
-              // Basic Info Section
-              Text('Basic Information',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.primary)),
-              const SizedBox(height: 16),
+              // Basic Info
+              _buildSectionTitle(context, 'BASIC INFORMATION'),
+              const SizedBox(height: 12),
 
               TextFormField(
                 controller: _usernameController,
                 readOnly: true,
-                style: TextStyle(
-                    color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white).withValues(alpha: 0.5)),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant.withValues(
+                    alpha: 0.7,
+                  ),
+                  fontWeight: FontWeight.w600,
+                ),
                 decoration: _buildInputDecoration(
-                  'Unique Username (@handle)',
-                  Icons.alternate_email,
-                  suffixIcon: Icon(Icons.lock_outline,
-                      color: (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey).withValues(alpha: 0.5),
-                      size: 20),
-                ).copyWith(
-                  fillColor: Theme.of(context).cardColor.withValues(alpha: 0.5),
+                  context,
+                  'Username (@handle)',
+                  Icons.alternate_email_rounded,
+                  readOnly: true,
+                  suffixIcon: Icon(
+                    Icons.lock_outline_rounded,
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.5,
+                    ),
+                    size: 18,
+                  ),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               TextFormField(
                 controller: _nameController,
                 textInputAction: TextInputAction.next,
-                style: TextStyle(color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
-                decoration: _buildInputDecoration(
-                  isOrg ? 'Organization Name' : 'Display Name',
-                  isOrg ? Icons.domain : Icons.person_outline,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
-                validator: (value) => (value == null || value.isEmpty)
+                decoration: _buildInputDecoration(
+                  context,
+                  isOrg ? 'Organization Name' : 'Display Name',
+                  isOrg ? Icons.domain_rounded : Icons.person_outline_rounded,
+                ),
+                validator: (value) => (value == null || value.trim().isEmpty)
                     ? 'Please enter a name'
                     : null,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
               TextFormField(
                 controller: _bioController,
                 textInputAction: TextInputAction.newline,
-                style: TextStyle(color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w500,
+                ),
                 maxLines: 3,
                 minLines: 1,
                 decoration: _buildInputDecoration(
+                  context,
                   'Bio',
-                  Icons.info_outline,
+                  Icons.notes_rounded,
                 ),
               ),
 
-              const SizedBox(height: 32),
+              const SizedBox(height: 28),
 
               // Role Specific Section
               if (!isMember) ...[
-                Text('Professional Details',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w600,
-                        color: Theme.of(context).colorScheme.primary)),
-                const SizedBox(height: 16),
+                _buildSectionTitle(context, 'PROFESSIONAL DETAILS'),
+                const SizedBox(height: 12),
                 if (isPro) ...[
                   TextFormField(
                     controller: _specialtyController,
                     textInputAction: TextInputAction.next,
-                    style: TextStyle(color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                     decoration: _buildInputDecoration(
-                        'Specialty', Icons.medical_information_outlined),
+                      context,
+                      'Specialty',
+                      Icons.medical_information_outlined,
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   TextFormField(
                     controller: _licenseController,
                     textInputAction: TextInputAction.next,
-                    style: TextStyle(color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                     decoration: _buildInputDecoration(
-                        'License Number', Icons.badge_outlined),
+                      context,
+                      'License Number',
+                      Icons.badge_outlined,
+                    ),
                   ),
                 ],
                 if (isOrg) ...[
                   TextFormField(
                     controller: _servicesController,
                     textInputAction: TextInputAction.next,
-                    style: TextStyle(color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                     decoration: _buildInputDecoration(
-                        'Services', Icons.business_center_outlined),
+                      context,
+                      'Services',
+                      Icons.business_center_outlined,
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   TextFormField(
                     controller: _registrationController,
                     textInputAction: TextInputAction.next,
-                    style: TextStyle(color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                     decoration: _buildInputDecoration(
-                        'Registration Number', Icons.badge_outlined),
+                      context,
+                      'Registration Number',
+                      Icons.badge_outlined,
+                    ),
                   ),
                 ],
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
               ],
 
-              // Account Linking Section
-              Text('Account Security',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.primary)),
-              const SizedBox(height: 16),
+              // Account Linking
+              _buildSectionTitle(context, 'ACCOUNT SECURITY'),
+              const SizedBox(height: 12),
 
               _buildLinkButton(
-                icon: Icons.g_mobiledata,
+                context: context,
+                icon: Icons.mail_outline_rounded,
                 title: 'Google Account',
                 subtitle: hasEmail
                     ? user.email
@@ -549,26 +700,28 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                  content:
-                                      Text('Account linked successfully!')),
+                                content: Text('Account linked successfully!'),
+                              ),
                             );
                           }
                         } catch (e) {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
-                                  content: Text(e
-                                      .toString()
-                                      .replaceAll('Exception: ', ''))),
+                                content: Text(
+                                  e.toString().replaceAll('Exception: ', ''),
+                                ),
+                              ),
                             );
                           }
                         }
                       },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
               _buildLinkButton(
-                icon: Icons.phone_android,
+                context: context,
+                icon: Icons.phone_android_rounded,
                 title: 'Phone Number',
                 subtitle: hasPhone
                     ? user.phoneNumber ?? ''
@@ -577,22 +730,20 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 onTap: hasPhone
                     ? null
                     : () {
-                        // Navigate to phone auth screen in link mode
                         context.push('${AppRoutes.phoneAuth}?mode=link');
                       },
               ),
-              const SizedBox(height: 16),
 
               // Verification Badge Section
               if (!user.isVerified) ...[
-                const SizedBox(height: 16),
+                const SizedBox(height: 24),
                 Container(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    color: Theme.of(context).cardColor,
+                    color: theme.colorScheme.surface,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
-                      color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                      color: primary.withValues(alpha: isDark ? 0.24 : 0.18),
                     ),
                   ),
                   child: Column(
@@ -601,9 +752,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       Row(
                         children: [
                           const UserBadge(
-                              role: UserRole.member,
-                              isVerified: true,
-                              iconSize: 26),
+                            role: UserRole.member,
+                            isVerified: true,
+                            iconSize: 24,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -611,19 +763,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                               children: [
                                 Text(
                                   'Verification Badge',
-                                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 16,
-                                      color: (Theme.of(context).textTheme.bodyLarge?.color ?? Colors.white)),
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
-                                const SizedBox(height: 4),
+                                const SizedBox(height: 2),
                                 Text(
                                   user.appliedForVerification
                                       ? 'Application under review'
                                       : 'Establish trust in the community',
-                                  style: TextStyle(
-                                      color: (Theme.of(context).textTheme.bodySmall?.color ?? Colors.grey),
-                                      fontSize: 13),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontSize: 12.5,
+                                  ),
                                 ),
                               ],
                             ),
@@ -631,35 +783,51 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                         ],
                       ),
                       if (!user.appliedForVerification) ...[
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          child: OutlinedButton(
-                            onPressed: () async {
+                        const SizedBox(height: 14),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: () async {
+                              HapticFeedback.selectionClick();
                               await ref
                                   .read(authProvider.notifier)
                                   .applyForVerification();
-                              if (mounted) {
+                              if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                      content: Text(
-                                          'Your application has been submitted.')),
+                                    content: Text(
+                                      'Your application has been submitted.',
+                                    ),
+                                  ),
                                 );
                               }
                             },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Theme.of(context).colorScheme.primary,
-                              side: BorderSide(
-                                  color: Theme.of(context).colorScheme.primary),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12)),
+                            borderRadius: BorderRadius.circular(100),
+                            child: Container(
+                              height: 44,
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: primary.withValues(
+                                  alpha: isDark ? 0.14 : 0.10,
+                                ),
+                                borderRadius: BorderRadius.circular(100),
+                                border: Border.all(
+                                  color: primary.withValues(alpha: 0.40),
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  'Apply for Verification',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
                             ),
-                            child: Text('Apply Now',
-                                style: TextStyle(fontWeight: FontWeight.bold)),
                           ),
                         ),
-                      ]
+                      ],
                     ],
                   ),
                 ),

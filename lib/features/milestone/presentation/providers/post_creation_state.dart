@@ -76,10 +76,51 @@ class PostCreationController extends _$PostCreationController {
     _debounceTimer = Timer(const Duration(seconds: 2), _saveDraft);
   }
 
-  Future<void> _saveDraft() async {
+  bool get hasDraftableContent =>
+      state.title.trim().isNotEmpty ||
+      state.content.trim().isNotEmpty ||
+      state.tags.isNotEmpty ||
+      (state.imagePath != null && state.imagePath!.trim().isNotEmpty);
+
+  bool hasUnsavedDraftChanges(List<DraftModel> savedDrafts) {
+    if (state.isEditing) return false;
+    if (!hasDraftableContent) return false;
+
+    final id = state.draftId;
+    if (id == null) return true;
+
+    DraftModel? existing;
+    for (final d in savedDrafts) {
+      if (d.id == id) {
+        existing = d;
+        break;
+      }
+    }
+    if (existing == null) return true;
+
+    final sameTags =
+        existing.tags.length == state.tags.length &&
+        existing.tags.asMap().entries.every((e) => state.tags[e.key] == e.value);
+    final sameUsers =
+        existing.selectedUsers.length == state.selectedUsers.length &&
+        existing.selectedUsers.asMap().entries.every(
+          (e) => state.selectedUsers[e.key].userId == e.value.userId,
+        );
+
+    return existing.title.trim() != state.title.trim() ||
+        existing.content.trim() != state.content.trim() ||
+        existing.type != state.type ||
+        existing.isAnonymous != state.isAnonymous ||
+        (existing.imagePath ?? '') != (state.imagePath ?? '') ||
+        !sameTags ||
+        !sameUsers;
+  }
+
+  Future<bool> _saveDraft() async {
+    if (state.isEditing) return false;
     final title = state.title.trim();
     final content = state.content.trim();
-    if (title.isEmpty && content.isEmpty) return;
+    if (!hasDraftableContent) return false;
 
     final draftId = state.draftId ?? const Uuid().v4();
     if (state.draftId == null) {
@@ -98,12 +139,12 @@ class PostCreationController extends _$PostCreationController {
       lastSaved: DateTime.now(),
     );
 
-    await ref.read(draftsProvider.notifier).saveDraft(draft);
+    return await ref.read(draftsProvider.notifier).saveDraft(draft);
   }
 
-  Future<void> saveDraftManually() async {
+  Future<bool> saveDraftManually() async {
     _debounceTimer?.cancel();
-    await _saveDraft();
+    return await _saveDraft();
   }
 
   void initializeWithStory(StoryModel story) {
