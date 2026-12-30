@@ -1,83 +1,111 @@
-import 'journey_detail_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
+import 'package:healing_milestones/shared/widgets/app_avatar.dart';
+import 'package:healing_milestones/shared/widgets/app_loader.dart';
+
 import '../../data/models/journey_models.dart';
-import '../../data/providers/journey_providers.dart';
+import '../screens/journey_detail_screen.dart';
 import '../widgets/public_journey_detail_overlay.dart';
 
 class WalkingWithScreen extends ConsumerWidget {
   final dynamic provider;
   final String title;
-  
+
   const WalkingWithScreen({
-    Key? key,
+    super.key,
     required this.provider,
     required this.title,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final AsyncValue<List<JourneyModel>> followingAsync = ref.watch(provider);
+    final primary = theme.colorScheme.primary;
+    final AsyncValue<List<JourneyModel>> journeysAsync = ref.watch(provider);
 
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         backgroundColor: theme.scaffoldBackgroundColor,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
         leading: IconButton(
-          icon: Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: theme.colorScheme.onSurface,
-          ),
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          'Following',
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            color: theme.colorScheme.onSurface,
-          ),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1.0),
-          child: Container(
-            color: theme.dividerColor.withValues(alpha: 0.1),
-            height: 1.0,
+          title,
+          style: theme.textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
           ),
         ),
       ),
-      body: followingAsync.when(
+      body: journeysAsync.when(
         data: (journeys) {
           if (journeys.isEmpty) {
             return Center(
-              child: Text(
-                'Not following any journeys yet.',
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Text(
+                  'No journeys to show right now.',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             );
           }
 
-          return ListView.separated(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            itemCount: journeys.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 16),
-            itemBuilder: (context, index) {
-              return _WalkingWithListItem(journey: journeys[index], isFollowing: journeys[index].isFollowing);
+          return RefreshIndicator(
+            color: primary,
+            backgroundColor: theme.colorScheme.surface,
+            onRefresh: () async {
+              ref.invalidate(provider);
             },
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: BouncingScrollPhysics(),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              itemCount: journeys.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                return _WalkingWithListItem(
+                  journey: journeys[index],
+                  isFollowing: journeys[index].isFollowing,
+                );
+              },
+            ),
           );
         },
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const Center(child: AppLoader.small()),
         error: (err, stack) => Center(
-          child: Text(
-            'Error loading journeys.',
-            style: TextStyle(color: theme.colorScheme.error),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Could not load journeys.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextButton(
+                onPressed: () => ref.invalidate(provider),
+                child: Text(
+                  'Try Again',
+                  style: TextStyle(
+                    color: primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -88,121 +116,144 @@ class WalkingWithScreen extends ConsumerWidget {
 class _WalkingWithListItem extends StatelessWidget {
   final bool isFollowing;
   final JourneyModel journey;
+
   const _WalkingWithListItem({required this.journey, this.isFollowing = true});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
 
-    return InkWell(
-      onTap: () {
-        if (journey.authorUid != null && journey.authorUid == FirebaseAuth.instance.currentUser?.uid) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => JourneyDetailScreen(
-                journeyId: journey.id,
-                title: journey.title,
-                categories: journey.categories,
-                visibility: journey.visibility,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          HapticFeedback.selectionClick();
+          if (journey.authorUid != null &&
+              journey.authorUid == FirebaseAuth.instance.currentUser?.uid) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => JourneyDetailScreen(
+                  journeyId: journey.id,
+                  title: journey.title,
+                  categories: journey.categories,
+                  visibility: journey.visibility,
+                ),
               ),
-            ),
-          );
-        } else {
-          PublicJourneyDetailOverlay.show(
-            context,
-            journeyId: journey.id,
-            title: journey.title,
-            categories: journey.categories,
-            authorName: journey.authorName,
-            authorAvatar: journey.authorAvatar,
-            authorId: journey.authorUid,
-            isMine: false,
-            visibility: journey.visibility,
-            initialIsFollowing: isFollowing,
-          );
-        }
-      },
-      borderRadius: BorderRadius.circular(20),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF161616), // Match feed aesthetic
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: theme.colorScheme.primary.withValues(alpha: 0.2),
+            );
+          } else {
+            PublicJourneyDetailOverlay.show(
+              context,
+              journeyId: journey.id,
+              title: journey.title,
+              categories: journey.categories,
+              authorName: journey.authorName,
+              authorAvatar: journey.authorAvatar,
+              authorId: journey.authorUid,
+              isMine: false,
+              visibility: journey.visibility,
+              initialIsFollowing: isFollowing,
+            );
+          }
+        },
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: hairline),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: theme.colorScheme.primary.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            // Avatar
-            AppAvatar(
-              imageUrl: journey.authorAvatar,
-              radius: 24,
-              role: journey.authorRole,
-              isAnonymous: journey.visibility == MilestoneVisibility.anonymous,
-              showRing: true,
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    journey.authorName ?? 'Anonymous',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.folder_rounded,
-                        size: 14,
-                        color: theme.colorScheme.primary,
+          child: Row(
+            children: [
+              AppAvatar(
+                imageUrl: journey.authorAvatar,
+                radius: 22,
+                role: journey.authorRole,
+                isAnonymous:
+                    journey.visibility == MilestoneVisibility.anonymous,
+                showRing: true,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      journey.title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: theme.colorScheme.onSurface,
                       ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          journey.title,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Icon(Icons.route_rounded, size: 13, color: primary),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            journey.visibility == MilestoneVisibility.anonymous
+                                ? 'Anonymous'
+                                : (journey.authorName ?? 'Anonymous'),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
+                      ],
+                    ),
+                    if (journey.categories.isNotEmpty) ...[
+                      const SizedBox(height: 7),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: journey.categories.take(3).map((cat) {
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: primary.withValues(
+                                alpha: isDark ? 0.13 : 0.09,
+                              ),
+                              borderRadius: BorderRadius.circular(100),
+                            ),
+                            child: Text(
+                              '#$cat',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 10.5,
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                shape: BoxShape.circle,
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+                size: 20,
               ),
-              child: Icon(
-                Icons.arrow_forward_ios_rounded,
-                color: theme.dividerColor,
-                size: 12,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

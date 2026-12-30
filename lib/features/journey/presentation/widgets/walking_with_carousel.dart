@@ -1,53 +1,61 @@
-import '../screens/journey_detail_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:healing_milestones/shared/widgets/app_avatar.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../data/providers/journey_providers.dart';
+import 'package:shimmer/shimmer.dart';
+
+import 'package:healing_milestones/shared/widgets/app_avatar.dart';
+
 import '../../data/models/journey_models.dart';
-import 'public_journey_detail_overlay.dart';
+import '../screens/journey_detail_screen.dart';
 import '../screens/walking_with_screen.dart';
+import 'public_journey_detail_overlay.dart';
 
 class WalkingWithCarousel extends ConsumerWidget {
   final dynamic provider;
   final String title;
-  
+
   const WalkingWithCarousel({
-    super.key, 
-    required this.provider, 
+    super.key,
+    required this.provider,
     this.title = 'Following',
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<JourneyModel>> followingAsync = ref.watch(provider);
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
 
     return followingAsync.when(
+      loading: () => _CarouselShimmer(isDark: isDark),
+      error: (err, stack) => const SizedBox.shrink(),
       data: (journeys) {
         if (journeys.isEmpty) {
-          return const SizedBox.shrink(); // Hide if no journeys
+          return const SizedBox.shrink();
         }
-
-        final theme = Theme.of(context);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              padding: const EdgeInsets.fromLTRB(20, 2, 16, 10),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
                     title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
+                      color: theme.colorScheme.onSurface,
                     ),
                   ),
                   GestureDetector(
                     onTap: () {
+                      HapticFeedback.selectionClick();
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (context) => WalkingWithScreen(
@@ -60,14 +68,25 @@ class WalkingWithCarousel extends ConsumerWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         vertical: 4.0,
-                        horizontal: 8.0,
+                        horizontal: 4.0,
                       ),
-                      child: Text(
-                        'View all',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'View all',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: primary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: primary,
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -75,22 +94,129 @@ class WalkingWithCarousel extends ConsumerWidget {
               ),
             ),
             SizedBox(
-              height: 136,
-              child: ListView.builder(
+              height: 128,
+              child: ListView.separated(
+                physics: const BouncingScrollPhysics(),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 scrollDirection: Axis.horizontal,
                 itemCount: journeys.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
                 itemBuilder: (context, index) {
                   final journey = journeys[index];
-                  return _WalkingWithItem(journey: journey, isFollowing: journey.isFollowing);
+                  return _WalkingWithItem(
+                    journey: journey,
+                    isFollowing: journey.isFollowing,
+                  );
                 },
               ),
             ),
           ],
         );
       },
-      loading: () => const SizedBox.shrink(),
-      error: (err, stack) => const SizedBox.shrink(),
+    );
+  }
+}
+
+class _CarouselShimmer extends StatelessWidget {
+  final bool isDark;
+
+  const _CarouselShimmer({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final baseColor = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.black.withValues(alpha: 0.06);
+    final highlightColor = isDark
+        ? Colors.white.withValues(alpha: 0.13)
+        : Colors.black.withValues(alpha: 0.11);
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.08 : 0.06,
+    );
+
+    return Shimmer.fromColors(
+      baseColor: baseColor,
+      highlightColor: highlightColor,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+            child: Container(
+              height: 14,
+              width: 140,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 124,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 3,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, __) => Container(
+                width: 176,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: hairline),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 24,
+                          height: 24,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          height: 10,
+                          width: 76,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    Container(
+                      height: 13,
+                      width: 120,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      height: 18,
+                      width: 68,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -104,126 +230,138 @@ class _WalkingWithItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final primaryColor = theme.colorScheme.primary;
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final categories = journey.categories.isNotEmpty
+        ? journey.categories
+        : const ['General'];
 
-    return GestureDetector(
-      onTap: () {
-        if (journey.authorUid != null &&
-            journey.authorUid == FirebaseAuth.instance.currentUser?.uid) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => JourneyDetailScreen(
-                journeyId: journey.id,
-                title: journey.title,
-                categories: journey.categories,
-                visibility: journey.visibility,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          if (journey.authorUid != null &&
+              journey.authorUid == FirebaseAuth.instance.currentUser?.uid) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => JourneyDetailScreen(
+                  journeyId: journey.id,
+                  title: journey.title,
+                  categories: journey.categories,
+                  visibility: journey.visibility,
+                ),
               ),
+            );
+          } else {
+            PublicJourneyDetailOverlay.show(
+              context,
+              journeyId: journey.id,
+              title: journey.title,
+              categories: journey.categories,
+              authorName: journey.authorName,
+              authorAvatar: journey.authorAvatar,
+              authorId: journey.authorUid,
+              isMine: false,
+              visibility: journey.visibility,
+              initialIsFollowing: isFollowing,
+            );
+          }
+        },
+        child: Container(
+          width: 178,
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: primary.withValues(alpha: isDark ? 0.22 : 0.16),
             ),
-          );
-        } else {
-          PublicJourneyDetailOverlay.show(
-            context,
-            journeyId: journey.id,
-            title: journey.title,
-            categories: journey.categories,
-            authorName: journey.authorName,
-            authorAvatar: journey.authorAvatar,
-            authorId: journey.authorUid,
-            isMine: false,
-            visibility: journey.visibility,
-            initialIsFollowing: isFollowing,
-          );
-        }
-      },
-      child: Container(
-        width: 170, // Slightly wider for the content
-        margin: const EdgeInsets.only(right: 12, bottom: 4, top: 4),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(
-            0xFF161616,
-          ).withValues(alpha: 0.4), // Very dark background matching image
-          borderRadius: BorderRadius.circular(24), // Highly rounded corners
-          border: Border.all(
-            color: primaryColor.withValues(alpha: 0.2), // Golden border
-            width: .5,
           ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // --- 1. Avatar & Name ---
-            Row(
-              children: [
-                AppAvatar(
-                  imageUrl: journey.authorAvatar,
-                  radius: 12,
-                  role: journey.authorRole,
-                  isAnonymous:
-                      journey.visibility == MilestoneVisibility.anonymous,
-                  showRing: true,
-                  // ringColor: primaryColor.withValues(alpha: 0.4),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    journey.authorName ?? 'Anonymous',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // 1. Author Avatar & Name
+              Row(
+                children: [
+                  AppAvatar(
+                    imageUrl: journey.authorAvatar,
+                    radius: 12,
+                    role: journey.authorRole,
+                    isAnonymous:
+                        journey.visibility == MilestoneVisibility.anonymous,
+                    showRing: true,
                   ),
-                ),
-              ],
-            ),
-
-            const Spacer(),
-
-            // --- 2. Journey Title ---
-            Text(
-              journey.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-                height: 1.2,
-              ),
-            ),
-
-            const SizedBox(height: 12),
-
-            // --- 3. Category ---
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: (journey.categories.isNotEmpty ? journey.categories : ['General']).map((cat) => Padding(
-                  padding: const EdgeInsets.only(right: 6.0),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: primaryColor.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(4),
-                      border: Border.all(color: primaryColor.withValues(alpha: 0.2), width: 1),
-                    ),
+                  const SizedBox(width: 8),
+                  Expanded(
                     child: Text(
-                      '#${cat.toUpperCase()}',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: primaryColor,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                        fontSize: 8,
+                      journey.visibility == MilestoneVisibility.anonymous
+                          ? 'Anonymous'
+                          : (journey.authorName ?? 'Anonymous'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurfaceVariant,
                       ),
                     ),
                   ),
-                )).toList(),
+                ],
               ),
-            ),
-          ],
+
+              const Spacer(),
+
+              // 2. Journey Title
+              Text(
+                journey.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: theme.colorScheme.onSurface,
+                  height: 1.25,
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // 3. Readable Category Pill
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                child: Row(
+                  children: categories.take(2).map((cat) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6.0),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: primary.withValues(
+                            alpha: isDark ? 0.13 : 0.09,
+                          ),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                        child: Text(
+                          '#$cat',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: primary,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
