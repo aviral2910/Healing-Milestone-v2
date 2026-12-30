@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:healing_milestones/features/auth/data/auth_provider.dart';
-import 'package:healing_milestones/features/posts/data/story_providers.dart';
+import 'package:go_router/go_router.dart';
+
 import 'package:healing_milestones/core/models/paginated_response.dart';
 import 'package:healing_milestones/core/models/story_model.dart';
-import 'package:healing_milestones/shared/widgets/swipe_story_card.dart';
-import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
-import '../../../../main.dart';
+import 'package:healing_milestones/core/theme/app_theme.dart';
+import 'package:healing_milestones/features/auth/data/auth_provider.dart';
+import 'package:healing_milestones/features/posts/data/story_providers.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 import 'package:healing_milestones/shared/widgets/server_healing_loader.dart';
+import 'package:healing_milestones/shared/widgets/swipe_story_card.dart';
+
+import '../../../../main.dart';
 
 class RecommendedSwipeScreen extends ConsumerStatefulWidget {
   final ScrollController? scrollController;
@@ -76,10 +80,10 @@ class _RecommendedSwipeScreenState extends ConsumerState<RecommendedSwipeScreen>
     return SafeArea(
       bottom: false,
       child: RefreshIndicator(
-        color: const Color(0xFFD4AF37),
+        color: theme.colorScheme.primary,
+        backgroundColor: theme.colorScheme.surface,
         onRefresh: () async {
-          // Refresh the recommended stories
-          return await ref.refresh(recommendedStoriesProvider.future);
+          final _ = await ref.refresh(recommendedStoriesProvider.future);
         },
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
@@ -90,33 +94,63 @@ class _RecommendedSwipeScreenState extends ConsumerState<RecommendedSwipeScreen>
             else if (storiesAsync.hasError && !storiesAsync.hasValue)
               SliverFillRemaining(
                 child: Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline,
-                        size: 48,
-                        color: Theme.of(context).dividerColor,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Unable to load',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: const Color(0xFFA1A1A6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          size: 44,
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
-                      ),
-                      const SizedBox(height: 24),
-                      ElevatedButton.icon(
-                        onPressed: () =>
-                            ref.invalidate(recommendedStoriesProvider),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Try Again'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: theme.colorScheme.primary,
-                          foregroundColor: theme.colorScheme.onPrimary,
+                        const SizedBox(height: 14),
+                        Text(
+                          'Unable to load stories',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 6),
+                        Text(
+                          'Check your connection and try again.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        Material(
+                          color: Colors.transparent,
+                          borderRadius: BorderRadius.circular(100),
+                          child: Ink(
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.primaryGradient(context),
+                              borderRadius: BorderRadius.circular(100),
+                            ),
+                            child: InkWell(
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref.invalidate(recommendedStoriesProvider);
+                              },
+                              borderRadius: BorderRadius.circular(100),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 11,
+                                ),
+                                child: Text(
+                                  'Try Again',
+                                  style: theme.textTheme.labelLarge?.copyWith(
+                                    color: theme.colorScheme.onPrimary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               )
@@ -213,6 +247,7 @@ class _RecommendedSwipeScreenState extends ConsumerState<RecommendedSwipeScreen>
                   return SwipeStoryCard(
                     story: story,
                     content: _truncateContent(story.description, 200),
+                    showSwipeHint: index == 0 && filteredStories.length > 1,
                     onTap: () {
                       context.push(AppRoutes.storyDetail(story.storyId));
                     },
@@ -226,34 +261,88 @@ class _RecommendedSwipeScreenState extends ConsumerState<RecommendedSwipeScreen>
   }
 
   Widget _buildCaughtUpCard(ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32.0),
+        padding: const EdgeInsets.symmetric(horizontal: 28.0),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
-              Icons.check_circle_outline,
-              size: 80,
-              color: Color(0xFFD4AF37),
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: primary.withValues(alpha: isDark ? 0.14 : 0.10),
+                shape: BoxShape.circle,
+                border: Border.all(color: primary.withValues(alpha: 0.25)),
+              ),
+              child: Icon(
+                Icons.check_rounded,
+                size: 36,
+                color: primary,
+              ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 22),
             Text(
-              "You're caught up!",
-              style: theme.textTheme.headlineMedium?.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+              "You're all caught up",
+              style: theme.textTheme.headlineSmall?.copyWith(
+                color: theme.colorScheme.onSurface,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.3,
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             Text(
-              "Take time for your own healing journey today.",
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: const Color(0xFFA1A1A6),
+              'Take a quiet moment for your own healing journey today.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
                 height: 1.5,
               ),
               textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+            Material(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(100),
+              child: Ink(
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradient(context),
+                  borderRadius: BorderRadius.circular(100),
+                ),
+                child: InkWell(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref.invalidate(recommendedStoriesProvider);
+                  },
+                  borderRadius: BorderRadius.circular(100),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 11,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.refresh_rounded,
+                          size: 16,
+                          color: theme.colorScheme.onPrimary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Refresh Stories',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onPrimary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

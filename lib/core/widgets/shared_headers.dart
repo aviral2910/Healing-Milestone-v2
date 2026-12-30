@@ -31,24 +31,18 @@ class CommonSliverAppBar extends ConsumerWidget {
       snap: true,
       centerTitle: true,
       backgroundColor: theme.scaffoldBackgroundColor,
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
       title: HealingMilestonesLogoWidget(),
       actions: [
         if (onSearchTapped != null)
           IconButton(
-            icon: const Icon(Icons.search),
+            icon: const Icon(Icons.search_rounded),
             color: theme.colorScheme.onSurface,
             onPressed: onSearchTapped,
           ),
-        // IconButton(
-        //   icon: const Icon(Icons.bug_report_outlined),
-        //   color: theme.colorScheme.onSurface,
-        //   onPressed: () {
-        //     context.push(AppRoutes.uat);
-        //   },
-        // ),
         IconButton(
-          icon: const Icon(Icons.more_vert),
+          icon: const Icon(Icons.more_vert_rounded),
           color: theme.colorScheme.onSurface,
           onPressed: () {
             context.push(AppRoutes.settings, extra: MenuContext.home);

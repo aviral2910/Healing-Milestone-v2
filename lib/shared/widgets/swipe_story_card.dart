@@ -1,26 +1,32 @@
-import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
 import 'package:healing_milestones/core/models/story_model.dart';
-import 'package:healing_milestones/core/theme/app_theme.dart';
 import 'package:healing_milestones/core/models/user_model.dart';
 import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/presentation/widgets/verified_story_badge.dart';
+import 'package:healing_milestones/core/router/app_routes.dart';
+import 'package:healing_milestones/core/theme/app_theme.dart';
 import 'package:healing_milestones/features/auth/data/auth_provider.dart';
+import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:healing_milestones/shared/widgets/interaction_section.dart';
-import 'package:intl/intl.dart';
 
 class SwipeStoryCard extends ConsumerStatefulWidget {
   final StoryModel story;
   final String content;
   final VoidCallback onTap;
+  final bool showSwipeHint;
 
   const SwipeStoryCard({
     super.key,
     required this.story,
     required this.content,
     required this.onTap,
+    this.showSwipeHint = false,
   });
 
   @override
@@ -39,7 +45,7 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
       vsync: this,
       duration: const Duration(milliseconds: 150),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.95).animate(
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.985).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
   }
@@ -81,15 +87,18 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
             ? widget.story.imageAssets.first
             : null);
 
+    final accentGold = theme.colorScheme.primary;
+
     return Theme(
       data: theme,
       child: GestureDetector(
       onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) {
+      onTapUp: (_) => _controller.reverse(),
+      onTapCancel: () => _controller.reverse(),
+      onTap: () {
         _controller.reverse();
         widget.onTap();
       },
-      onTapCancel: () => _controller.reverse(),
       child: AnimatedBuilder(
         animation: _scaleAnimation,
         builder: (context, child) => Transform.scale(
@@ -97,14 +106,18 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
           child: child,
         ),
         child: Container(
-          color: Colors.black, // Dark base for immersive feel
+          color: const Color(0xFF0A0A0C),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // 1. Background (Image or Gradient)
+              // 1. Background (Image or Subtle Editorial Obsidian Gradient)
               if (hasImage && backgroundImageUrl != null)
-                CachedNetworkImage(imageUrl: backgroundImageUrl, memCacheWidth: 800, fit: BoxFit.cover,
-                  placeholder: (context, url) => Container(color: theme.colorScheme.surface),
+                CachedNetworkImage(
+                  imageUrl: backgroundImageUrl,
+                  memCacheWidth: 800,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) =>
+                      Container(color: theme.colorScheme.surface),
                   errorWidget: (context, url, error) => Container(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -113,10 +126,25 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                         end: Alignment.bottomCenter,
                       ),
                     ),
-                  ),)
+                  ),
+                )
               else
                 Container(
-                  color: Colors.black, // Pure black for text-only
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color.alphaBlend(
+                          accentGold.withValues(alpha: 0.06),
+                          const Color(0xFF121214),
+                        ),
+                        const Color(0xFF0B0B0D),
+                        const Color(0xFF070709),
+                      ],
+                      stops: const [0.0, 0.55, 1.0],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
                 ),
 
               // 2. Dark bottom gradient for perfect text readability (only really needed for images, but good for consistency)
@@ -157,7 +185,13 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // 1. Title
+                          // 1. Verified Story Badge (left-aligned above title)
+                          if (widget.story.isVerified) ...[
+                            const VerifiedStoryBadge(onDarkOverlay: true),
+                            const SizedBox(height: 12),
+                          ],
+
+                          // 2. Title
                           if (widget.story.heading.isNotEmpty) ...[
                             Text(
                               widget.story.heading,
@@ -169,16 +203,7 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 12),
-                          ],
-
-                          // 2. Verified Story Badge below title, right-aligned for text-only
-                          if (widget.story.isVerifiedStory) ...[
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: const VerifiedStoryBadge(),
-                            ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                           ],
 
                           // 3. Description (Expands to fill space, justified, lower opacity)
@@ -201,19 +226,19 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                                     Text(
                                       widget.story.description,
                                       style: textStyle,
-                                      textAlign: TextAlign.justify, // Fixes the "right padding" jagged edge look
+                                      textAlign: TextAlign.start,
                                       maxLines: maxLines > 0 ? maxLines : 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                    const SizedBox(height: 8),
+                                    const SizedBox(height: 10),
                                     // 4. Read more text
                                     GestureDetector(
                                       onTap: widget.onTap,
                                       child: Text(
-                                        'Read more',
+                                        'Read more →',
                                         style: theme.textTheme.bodyMedium?.copyWith(
-                                          color: const Color(0xFFFFD700), // Golden color
-                                          fontWeight: FontWeight.w600,
+                                          color: accentGold,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ),
@@ -250,8 +275,14 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // Verified Story Pill (for image stories, cleanly above author block)
+                      if (hasImage && widget.story.isVerified) ...[
+                        const VerifiedStoryBadge(onDarkOverlay: true),
+                        const SizedBox(height: 10),
+                      ],
+
                       // Author Row
-                      _buildAuthorRow(context, theme, userAsync, hasImage),
+                      _buildAuthorRow(context, theme, userAsync),
                       const SizedBox(height: 12),
 
                       // Title (ONLY for image stories)
@@ -301,10 +332,10 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                           onTap: widget.onTap,
                           behavior: HitTestBehavior.deferToChild,
                           child: Text(
-                            'Read more',
+                            'Read more →',
                             style: theme.textTheme.bodyMedium?.copyWith(
-                              color: const Color(0xFFFFD700), // Golden
-                              fontWeight: FontWeight.w600,
+                              color: accentGold,
+                              fontWeight: FontWeight.w700,
                               shadows: [
                                 Shadow(
                                   color: Colors.black.withValues(alpha: 0.8),
@@ -317,7 +348,7 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                         const SizedBox(height: 12),
                       ],
 
-                      // Hashtags (Golden Theme)
+                      // Hashtags (Theme Gold Pills)
                       if (widget.story.hashtagsList.isNotEmpty)
                         Wrap(
                           spacing: 6,
@@ -325,31 +356,23 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                           children: widget.story.hashtagsList.take(3).map((tag) {
                             return Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 10.0, vertical: 4.0),
+                                horizontal: 10.0,
+                                vertical: 4.0,
+                              ),
                               decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    const Color(0xFFFFD700)
-                                        .withValues(alpha: 0.15),
-                                    const Color(0xFFB8860B)
-                                        .withValues(alpha: 0.05),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
+                                color: accentGold.withValues(alpha: 0.14),
                                 border: Border.all(
-                                  color: const Color(0xFFFFD700)
-                                      .withValues(alpha: 0.4),
-                                  width: 0.5,
+                                  color: accentGold.withValues(alpha: 0.35),
+                                  width: 0.8,
                                 ),
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(100),
                               ),
                               child: Text(
                                 '#$tag',
-                                style: const TextStyle(
-                                  color: Color(0xFFFFD700),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
+                                style: TextStyle(
+                                  color: accentGold,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             );
@@ -360,7 +383,34 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                 ),
               ),
 
-
+              // 6. Quiet First-Card Swipe Up Hint
+              if (widget.showSwipeHint)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 6,
+                  child: IgnorePointer(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.keyboard_arrow_up_rounded,
+                          size: 14,
+                          color: Colors.white.withValues(alpha: 0.38),
+                        ),
+                        const SizedBox(width: 2),
+                        Text(
+                          'Swipe up',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.38),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -370,8 +420,23 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
   }
 
   Widget _buildAuthorRow(BuildContext context, ThemeData theme,
-      AsyncValue<UserModel?> userAsync, bool hasImage) {
-    return Row(
+      AsyncValue<UserModel?> userAsync) {
+    final canOpenProfile =
+        widget.story.displayAuthorName && widget.story.authorId.isNotEmpty;
+    final bool isAuthorVerified =
+        widget.story.displayAuthorName &&
+        ((userAsync.value?.isVerified ?? false) ||
+            widget.story.isAuthorVerified);
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: canOpenProfile
+          ? () {
+              HapticFeedback.selectionClick();
+              context.push(AppRoutes.publicProfile(widget.story.authorId));
+            }
+          : null,
+      child: Row(
       children: [
         AppAvatar(
           imageUrl: userAsync.value?.profilePicture,
@@ -388,24 +453,26 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
             children: [
               Row(
                 children: [
-                  userAsync.when(
-                    data: (user) {
-                      final displayName = user?.displayName;
-                      final username = user?.username;
+                  Flexible(
+                    child: userAsync.when(
+                      data: (user) {
+                        final displayName = user?.displayName;
+                        final username = user?.username;
 
-                      String authorText = 'Author ${widget.story.authorId}';
-                      if (!widget.story.displayAuthorName) {
-                        authorText = 'Anonymous';
-                      } else if (displayName != null &&
-                          displayName.isNotEmpty) {
-                        authorText = displayName;
-                      } else if (username != null && username.isNotEmpty) {
-                        authorText = '@$username';
-                      }
+                        String authorText = 'Author ${widget.story.authorId}';
+                        if (!widget.story.displayAuthorName) {
+                          authorText = 'Anonymous';
+                        } else if (displayName != null &&
+                            displayName.isNotEmpty) {
+                          authorText = displayName;
+                        } else if (username != null && username.isNotEmpty) {
+                          authorText = '@$username';
+                        }
 
-                      return Flexible(
-                        child: Text(
+                        return Text(
                           authorText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -417,57 +484,63 @@ class _SwipeStoryCardState extends ConsumerState<SwipeStoryCard>
                               )
                             ],
                           ),
-                          overflow: TextOverflow.ellipsis,
+                        );
+                      },
+                      loading: () => Text(
+                        !widget.story.displayAuthorName
+                            ? 'Anonymous'
+                            : 'Loading...',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
                         ),
-                      );
-                    },
-                    loading: () => Text(
-                      !widget.story.displayAuthorName ? 'Anonymous' : 'Loading...',
-                      style: theme.textTheme.titleMedium?.copyWith(
+                      ),
+                      error: (_, __) => Text(
+                        !widget.story.displayAuthorName
+                            ? 'Anonymous'
+                            : 'Author',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w700,
-                          fontSize: 15),
-                    ),
-                    error: (_, __) => Text(
-                      !widget.story.displayAuthorName ? 'Anonymous' : 'Author',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15),
+                          fontSize: 15,
+                        ),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  UserBadge(
-                    role: userAsync.value?.role ?? widget.story.authorRole,
-                    isVerified: userAsync.value?.isVerified ??
-                        widget.story.isAuthorVerified,
-                  ),
+                  if (isAuthorVerified) ...[
+                    const SizedBox(width: 5),
+                    UserBadge(
+                      role: userAsync.value?.role ?? widget.story.authorRole,
+                      isVerified: true,
+                      iconSize: 15,
+                      onDarkOverlay: true,
+                    ),
+                  ],
                 ],
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    _formatDate(widget.story.publishedAt),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: Colors.white.withValues(alpha: 0.8),
-                      fontWeight: FontWeight.w500,
-                      shadows: [
-                        Shadow(
-                          color: Colors.black.withValues(alpha: 0.8),
-                          blurRadius: 4,
-                        )
-                      ],
-                    ),
-                  ),
-                  if (hasImage && widget.story.isVerifiedStory)
-                    const VerifiedStoryBadge(),
-                ],
+              Text(
+                _formatDate(widget.story.publishedAt),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: Colors.white.withValues(alpha: 0.8),
+                  fontWeight: FontWeight.w500,
+                  shadows: [
+                    Shadow(
+                      color: Colors.black.withValues(alpha: 0.8),
+                      blurRadius: 4,
+                    )
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ],
+    ),
     );
   }
 }

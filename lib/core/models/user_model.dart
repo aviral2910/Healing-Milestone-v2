@@ -4,6 +4,21 @@ enum UserRole {
   organization,
 }
 
+UserRole parseUserRole(dynamic role) {
+  if (role is UserRole) return role;
+  if (role == null) return UserRole.member;
+  final normalized = role.toString().trim().toLowerCase();
+  if (normalized.contains('healthcareprofessional') ||
+      normalized.contains('healthcare_professional') ||
+      normalized == 'doctor') {
+    return UserRole.healthcareProfessional;
+  }
+  if (normalized.contains('organi') || normalized == 'org') {
+    return UserRole.organization;
+  }
+  return UserRole.member;
+}
+
 class UserModel {
   final String userId;
   final String email;
@@ -189,10 +204,7 @@ class UserModel {
       displayName: map['displayName'] ?? map['display_name'] ?? '',
       username: map['username'],
       bio: map['bio'],
-      role: UserRole.values.firstWhere(
-        (e) => e.name == (map['role'] ?? 'member'),
-        orElse: () => UserRole.member,
-      ),
+      role: parseUserRole(map['role']),
       specialty: map['specialty'],
       licenseNumber: map['licenseNumber'] ?? map['license_number'],
       services: map['services'],

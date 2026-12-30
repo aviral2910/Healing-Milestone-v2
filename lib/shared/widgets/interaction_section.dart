@@ -17,12 +17,14 @@ class InteractionSection extends HookConsumerWidget {
   final StoryModel story;
   final bool showLabels;
   final bool isVertical;
+  final bool isCompactBar;
 
   const InteractionSection({
     Key? key,
     required this.story,
     this.showLabels = true,
     this.isVertical = false,
+    this.isCompactBar = false,
   }) : super(key: key);
 
   @override
@@ -274,6 +276,276 @@ class InteractionSection extends HookConsumerWidget {
             },
           ),
         ],
+      );
+    }
+
+    // Compact Docked Reading Bar (Story Detail bottom bar)
+    if (isCompactBar) {
+      final isDark = theme.brightness == Brightness.dark;
+      final primary = theme.colorScheme.primary;
+      final hairline = theme.colorScheme.onSurface.withValues(
+        alpha: isDark ? 0.09 : 0.07,
+      );
+      final isReacted = optimisticUserReaction.value != null;
+      final topEmojis = optimisticReactionCounts.value.entries
+          .where((e) => e.value > 0)
+          .take(3)
+          .map((e) => e.key.emoji)
+          .join();
+
+      return Container(
+        decoration: BoxDecoration(
+          color: theme.scaffoldBackgroundColor,
+          border: Border(top: BorderSide(color: hairline)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                // React pill (tap toggles heart, hold opens reaction picker)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    if (user == null) {
+                      context.push(AppRoutes.login);
+                      return;
+                    }
+                    final targetReaction =
+                        optimisticUserReaction.value?.name ??
+                        ReactionType.heart.name;
+
+                    if (optimisticUserReaction.value != null) {
+                      final oldReaction = optimisticUserReaction.value!;
+                      optimisticUserReaction.value = null;
+                      optimisticTotalReactions.value =
+                          (optimisticTotalReactions.value - 1).clamp(0, 999999);
+
+                      final newCounts = Map<ReactionType, int>.from(
+                        optimisticReactionCounts.value,
+                      );
+                      newCounts[oldReaction] =
+                          (newCounts[oldReaction] ?? 1) - 1;
+                      if (newCounts[oldReaction]! <= 0) {
+                        newCounts.remove(oldReaction);
+                      }
+                      optimisticReactionCounts.value = newCounts;
+                    } else {
+                      optimisticUserReaction.value = ReactionType.heart;
+                      optimisticTotalReactions.value++;
+
+                      final newCounts = Map<ReactionType, int>.from(
+                        optimisticReactionCounts.value,
+                      );
+                      newCounts[ReactionType.heart] =
+                          (newCounts[ReactionType.heart] ?? 0) + 1;
+                      optimisticReactionCounts.value = newCounts;
+                    }
+                    ref
+                        .read(storyRepositoryProvider)
+                        .toggleReaction(
+                          story.storyId,
+                          user.userId,
+                          targetReaction,
+                        );
+                  },
+                  onLongPressStart: (details) {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    if (user == null) {
+                      context.push(AppRoutes.login);
+                      return;
+                    }
+                    Future.delayed(const Duration(milliseconds: 50), () {
+                      if (!context.mounted) return;
+                      showReactionPicker(context, details.globalPosition, (
+                        reaction,
+                      ) {
+                        final newCounts = Map<ReactionType, int>.from(
+                          optimisticReactionCounts.value,
+                        );
+
+                        if (optimisticUserReaction.value == null) {
+                          optimisticTotalReactions.value++;
+                        } else {
+                          final oldReaction = optimisticUserReaction.value!;
+                          newCounts[oldReaction] =
+                              (newCounts[oldReaction] ?? 1) - 1;
+                          if (newCounts[oldReaction]! <= 0) {
+                            newCounts.remove(oldReaction);
+                          }
+                        }
+
+                        optimisticUserReaction.value = reaction;
+                        newCounts[reaction] = (newCounts[reaction] ?? 0) + 1;
+                        optimisticReactionCounts.value = newCounts;
+
+                        ref
+                            .read(storyRepositoryProvider)
+                            .toggleReaction(
+                              story.storyId,
+                              user.userId,
+                              reaction.name,
+                            );
+                      });
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isReacted
+                          ? primary.withValues(alpha: isDark ? 0.16 : 0.11)
+                          : theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(100),
+                      border: Border.all(
+                        color: isReacted
+                            ? primary.withValues(alpha: 0.40)
+                            : hairline,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (topEmojis.isNotEmpty)
+                          Text(
+                            topEmojis,
+                            style: const TextStyle(fontSize: 13),
+                          )
+                        else
+                          Icon(
+                            Icons.favorite_border_rounded,
+                            size: 18,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        if (optimisticTotalReactions.value > 0) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '${optimisticTotalReactions.value}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: isReacted
+                                  ? primary
+                                  : theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                const SizedBox(width: 10),
+
+                // Comments pill
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    showUniversalCommentsBottomSheet(
+                      context,
+                      targetId: story.storyId,
+                      ownerId: story.authorId,
+                      threadType: CommentThreadType.story,
+                    );
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 13,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(100),
+                      border: Border.all(color: hairline),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 17,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        if (story.commentCount > 0) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '${story.commentCount}',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: theme.colorScheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                const Spacer(),
+
+                // Share button
+                IconButton(
+                  tooltip: 'Share Story',
+                  icon: Icon(
+                    Icons.share_outlined,
+                    size: 21,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  onPressed: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    showShareOptions(context, story.storyId);
+                  },
+                ),
+
+                // Bookmark button
+                IconButton(
+                  tooltip: isBookmarked ? 'Remove Bookmark' : 'Save Story',
+                  icon: Icon(
+                    isBookmarked
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    size: 22,
+                    color: isBookmarked
+                        ? primary
+                        : theme.colorScheme.onSurfaceVariant,
+                  ),
+                  onPressed: () async {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    if (user == null) {
+                      context.push(AppRoutes.login);
+                      return;
+                    }
+                    optimisticIsBookmarked.value = !isBookmarked;
+                    final updatedBookmarks = List<String>.from(
+                      user.bookmarkedStories,
+                    );
+                    if (!isBookmarked) {
+                      updatedBookmarks.add(story.storyId);
+                    } else {
+                      updatedBookmarks.remove(story.storyId);
+                    }
+                    final updatedUser = user.copyWith(
+                      bookmarkedStories: updatedBookmarks,
+                    );
+                    await ref
+                        .read(authProvider.notifier)
+                        .updateProfile(updatedUser);
+                    await ref
+                        .read(userRepositoryProvider)
+                        .toggleBookmark(user.userId, story.storyId);
+                    if (!context.mounted) return;
+                    ref.invalidate(userStreamProvider(user.userId));
+                    ref.invalidate(bookmarkedStoriesProvider(user.userId));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
       );
     }
 

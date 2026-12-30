@@ -85,23 +85,45 @@ class ApiSearchRepository {
   }
 
   StoryModel _mapApiToStoryModel(Map<String, dynamic> json) {
+    final author = json['author'] != null
+        ? UserModel.fromMap(Map<String, dynamic>.from(json['author'] as Map))
+        : null;
+    final verificationStatus =
+        (json['verificationStatus'] ?? json['verification_status'] ?? 'none')
+            .toString();
+    final isVerifiedStory =
+        json['isVerifiedStory'] == true ||
+        json['is_verified_story'] == true ||
+        verificationStatus.toLowerCase() == 'verified';
+    final isAuthorVerified =
+        author?.isVerified == true ||
+        json['isAuthorVerified'] == true ||
+        json['is_author_verified'] == true;
+    final authorRole =
+        author?.role ?? parseUserRole(json['authorRole'] ?? json['author_role']);
+
     return StoryModel(
       storyId: json['id'] ?? '',
       heading: json['heading'] ?? '',
       description: json['description'] ?? '',
-      shortDescription: json['short_description'] ?? '',
-      mainImage: json['main_image'] ?? '',
-      authorId: json['author_id'] ?? '',
-      publishedAt: json['published_at'] != null 
-          ? DateTime.parse(json['published_at']) 
+      shortDescription: json['shortDescription'] ?? json['short_description'] ?? '',
+      mainImage: json['mainImage'] ?? json['main_image'] ?? '',
+      authorId: json['authorId'] ?? json['author_id'] ?? '',
+      author: author,
+      authorRole: authorRole,
+      isAuthorVerified: isAuthorVerified,
+      publishedAt: (json['publishedAt'] ?? json['published_at']) != null
+          ? DateTime.parse(json['publishedAt'] ?? json['published_at'])
           : DateTime.now(),
-      qrId: json['qr_id'] ?? '',
-      readingTime: json['reading_time'] ?? 5,
-      verifierId: json['verifier_id'] ?? '',
+      qrId: json['qrId'] ?? json['qr_id'] ?? '',
+      readingTime: json['readingTime'] ?? json['reading_time'] ?? 5,
+      verifierId: json['verifierId'] ?? json['verifier_id'] ?? '',
       type: StoryType.values.firstWhere((e) => e.name == json['type'], orElse: () => StoryType.story),
-      imageAssets: List<String>.from(json['image_assets'] ?? []),
-      displayAuthorName: json['display_author_name'] ?? true,
-      isHidden: json['is_hidden'] ?? false,
+      imageAssets: List<String>.from(json['imageAssets'] ?? json['image_assets'] ?? []),
+      displayAuthorName: json['displayAuthorName'] ?? json['display_author_name'] ?? true,
+      isHidden: json['isHidden'] ?? json['is_hidden'] ?? false,
+      isVerifiedStory: isVerifiedStory,
+      verificationStatus: verificationStatus,
     );
   }
 }

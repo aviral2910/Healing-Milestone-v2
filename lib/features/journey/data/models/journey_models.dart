@@ -260,9 +260,11 @@ class JourneyModel {
       authorUid: json['author_uid'] as String?,
       authorName: json['author_name'] as String?,
       authorAvatar: json['author_avatar'] as String?,
-      authorRole: json['author_role'] as String?,
-      authorTitle: json['author_title'] as String?,
-      authorIsVerified: json['author_is_verified'] as bool? ?? false,
+      authorRole: (json['author_role'] ?? json['authorRole']) as String?,
+      authorTitle: (json['author_title'] ?? json['authorTitle']) as String?,
+      authorIsVerified:
+          (json['author_is_verified'] ?? json['authorIsVerified']) as bool? ??
+          false,
     );
   }
 
@@ -366,9 +368,11 @@ class JourneyMilestoneModel {
       authorAvatar: json['author_avatar'] as String?,
       authorUsername: json['author_username'] as String?,
       authorUid: json['author_uid'] as String?,
-      authorRole: json['author_role'] as String?,
-      authorTitle: json['author_title'] as String?,
-      authorIsVerified: json['author_is_verified'] as bool? ?? false,
+      authorRole: (json['author_role'] ?? json['authorRole']) as String?,
+      authorTitle: (json['author_title'] ?? json['authorTitle']) as String?,
+      authorIsVerified:
+          (json['author_is_verified'] ?? json['authorIsVerified']) as bool? ??
+          false,
       isMine: json['is_mine'] as bool? ?? false,
       reactionCount: (json['reaction_count'] as num?)?.toInt() ?? 0,
       reactionCounts: json['reaction_counts'] is Map

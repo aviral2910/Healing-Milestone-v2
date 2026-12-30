@@ -1,4 +1,5 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
@@ -147,9 +148,25 @@ class _UserListScreenState extends ConsumerState<UserListScreen> {
                     radius: 24,
                     role: user.role,
                   ),
-                  title: Text(
-                    user.displayName,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  title: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          user.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      if (user.isVerified) ...[
+                        const SizedBox(width: 5),
+                        UserBadge(
+                          role: user.role,
+                          isVerified: true,
+                          iconSize: 14,
+                        ),
+                      ],
+                    ],
                   ),
                   subtitle: user.username != null && user.username!.isNotEmpty
                       ? Text('@${user.username}')

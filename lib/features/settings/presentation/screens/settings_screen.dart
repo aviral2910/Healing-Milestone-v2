@@ -9,6 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/features/auth/data/auth_provider.dart';
 import 'package:healing_milestones/core/network/api_client.dart';
 import 'package:healing_milestones/core/presentation/widgets/logout_button.dart';
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 
 import 'package:healing_milestones/features/milestone/presentation/providers/draft_settings_provider.dart';
@@ -98,14 +99,28 @@ class SettingsScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (user.isVerified) ...[
+                          const SizedBox(width: 5),
+                          UserBadge(
+                            role: user.role,
+                            isVerified: true,
+                            iconSize: 15,
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 2),
                     Text(

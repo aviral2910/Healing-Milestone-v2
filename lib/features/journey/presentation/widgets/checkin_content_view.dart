@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:healing_milestones/shared/utils/share_utils.dart';
@@ -653,6 +654,8 @@ class _CheckInReaderSheetState extends ConsumerState<CheckInReaderSheet> {
         authorName: _milestone.authorName,
         authorAvatar: _milestone.authorAvatar,
         authorId: _milestone.authorUid ?? _milestone.userId,
+        authorRole: _milestone.authorRole,
+        authorIsVerified: _milestone.authorIsVerified,
         isMine: _milestone.isMine,
         visibility: _milestone.visibility,
         initialIsFollowing: _milestone.isFollowing,
@@ -767,10 +770,12 @@ class _CheckInReaderSheetState extends ConsumerState<CheckInReaderSheet> {
                                   if (_milestone.authorIsVerified &&
                                       !isAnonymous) ...[
                                     const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.verified,
-                                      size: 14,
-                                      color: primary,
+                                    UserBadge(
+                                      role: UserBadge.parseRole(
+                                        _milestone.authorRole,
+                                      ),
+                                      isVerified: true,
+                                      iconSize: 14,
                                     ),
                                   ],
                                 ],

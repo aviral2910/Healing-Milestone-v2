@@ -37,6 +37,9 @@ class StoryModel {
   final String verificationStatus; // 'none', 'pending', 'verified', 'rejected'
   final bool isHidden;
 
+  bool get isVerified =>
+      isVerifiedStory || verificationStatus.toLowerCase() == 'verified';
+
   StoryModel({
     required this.storyId,
     required this.heading,
@@ -163,11 +166,26 @@ class StoryModel {
   }
 
   factory StoryModel.fromMap(Map<String, dynamic> map, String documentId) {
+    final parsedAuthor = map['author'] != null
+        ? UserModel.fromMap(Map<String, dynamic>.from(map['author'] as Map))
+        : null;
+    final verificationStatus =
+        (map['verificationStatus'] ?? map['verification_status'] ?? 'none')
+            .toString();
+    final isVerifiedStory =
+        map['isVerifiedStory'] == true ||
+        map['is_verified_story'] == true ||
+        verificationStatus.toLowerCase() == 'verified';
+    final rawAuthorVerified =
+        map['isAuthorVerified'] ??
+        map['is_author_verified'] ??
+        parsedAuthor?.isVerified;
+
     return StoryModel(
       storyId: documentId,
       heading: map['heading'] ?? '',
       description: map['description'] ?? '',
-      isVerifiedStory: map['isVerifiedStory'] ?? map['is_verified_story'] ?? false,
+      isVerifiedStory: isVerifiedStory,
       publishedAt: (map['publishedAt'] ?? map['published_at']) is Timestamp ? ((map['publishedAt'] ?? map['published_at']) as Timestamp).toDate() : ((map['publishedAt'] ?? map['published_at']) is String ? (DateTime.tryParse(map['publishedAt'] ?? map['published_at']) ?? DateTime.now()) : DateTime.now()),
       verifiedAt: (map['verifiedAt'] ?? map['verified_at']) is Timestamp ? ((map['verifiedAt'] ?? map['verified_at']) as Timestamp).toDate() : ((map['verifiedAt'] ?? map['verified_at']) is String ? DateTime.tryParse(map['verifiedAt'] ?? map['verified_at']) : null),
       shortDescription: map['shortDescription'] ?? map['short_description'] ?? '',
@@ -192,23 +210,17 @@ class StoryModel {
       taggedUsers: map['taggedUsers'] != null || map['tagged_users'] != null
           ? List<UserModel>.from(
               (map['taggedUsers'] ?? map['tagged_users'] as List? ?? [])
-                  .map((x) => UserModel.fromMap(x as Map<String, dynamic>)))
+                  .map((x) => UserModel.fromMap(Map<String, dynamic>.from(x as Map))))
           : [],
-      author: map['author'] != null ? UserModel.fromMap(map['author'] as Map<String, dynamic>) : null,
-      authorRole: () {
-        final r = map['authorRole'] ?? map['author_role'] ?? (map['author'] != null ? map['author']['role'] : null);
-        print("StoryModel Parsing ID: ${map['id']} | Found Role String: $r");
-        return UserRole.values.firstWhere(
-          (e) => e.name == r,
-          orElse: () => UserRole.member,
-        );
-      }(),
-      isAuthorVerified: map['isAuthorVerified'] ?? map['is_author_verified'] ?? (map['author'] != null ? map['author']['is_verified'] : false) ?? false,
+      author: parsedAuthor,
+      authorRole: parsedAuthor?.role ??
+          parseUserRole(map['authorRole'] ?? map['author_role']),
+      isAuthorVerified: rawAuthorVerified == true,
       type: StoryType.values.firstWhere(
         (e) => e.name == map['type'],
         orElse: () => StoryType.story,
       ),
-      verificationStatus: map['verificationStatus'] ?? map['verification_status'] ?? 'none',
+      verificationStatus: verificationStatus,
       isHidden: map['isHidden'] ?? map['is_hidden'] ?? false,
     );
   }

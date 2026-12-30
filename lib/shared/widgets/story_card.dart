@@ -1,16 +1,21 @@
-import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:shimmer/shimmer.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import 'package:healing_milestones/core/models/user_model.dart';
+import 'package:healing_milestones/core/router/app_routes.dart';
+import 'package:healing_milestones/features/auth/data/auth_provider.dart';
+import 'package:healing_milestones/shared/widgets/app_avatar.dart';
+import 'package:healing_milestones/shared/widgets/interaction_section.dart';
+
 import '../../core/models/story_model.dart';
-import '../../core/theme/app_theme.dart';
 import '../../core/presentation/widgets/user_badge.dart';
 import '../../core/presentation/widgets/verified_story_badge.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:healing_milestones/core/models/user_model.dart';
-import 'package:healing_milestones/features/auth/data/auth_provider.dart';
-import 'package:shimmer/shimmer.dart';
-import 'package:healing_milestones/shared/widgets/interaction_section.dart';
+import '../../core/theme/app_theme.dart';
 
 class StoryCard extends ConsumerStatefulWidget {
   final StoryModel story;
@@ -48,7 +53,7 @@ class _StoryCardState extends ConsumerState<StoryCard>
       vsync: this,
       duration: const Duration(milliseconds: 150),
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.96).animate(
+    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.985).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
   }
@@ -62,26 +67,33 @@ class _StoryCardState extends ConsumerState<StoryCard>
   @override
   Widget build(BuildContext context) {
     final theme = AppTheme.storyTheme(context);
-    final userAsync = widget.story.author != null 
+    final isDark = theme.brightness == Brightness.dark;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
+    final userAsync = widget.story.author != null
         ? AsyncData<UserModel?>(widget.story.author)
         : ref.watch(userByIdProvider(widget.story.authorId));
+    final canOpenProfile =
+        widget.story.displayAuthorName && widget.story.authorId.isNotEmpty;
 
     return Theme(
       data: theme,
       child: GestureDetector(
       onTapDown: (_) => _controller.forward(),
-      onTapUp: (_) {
+      onTapUp: (_) => _controller.reverse(),
+      onTapCancel: () => _controller.reverse(),
+      onTap: () {
         _controller.reverse();
         widget.onTap();
       },
-      onTapCancel: () => _controller.reverse(),
       child: ScaleTransition(
         scale: _scaleAnimation,
         child: Container(
           decoration: BoxDecoration(
             color: theme.colorScheme.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Theme.of(context).dividerColor, width: 1),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: hairline, width: 1),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,8 +111,8 @@ class _StoryCardState extends ConsumerState<StoryCard>
                     decoration: BoxDecoration(
                       color: Colors.orange.withValues(alpha: 0.9),
                       borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(15),
-                        topRight: Radius.circular(15),
+                        topLeft: Radius.circular(21),
+                        topRight: Radius.circular(21),
                       ),
                     ),
                     child: const Text(
@@ -109,142 +121,164 @@ class _StoryCardState extends ConsumerState<StoryCard>
                     ),
                   ),
                 ),
-              // Editorial Header
+              // Editorial Header (tappable to open author profile)
               Padding(
-                padding: const EdgeInsets.only(
-                    left: 20.0, right: 20.0, top: 20.0, bottom: 20),
-                child: Row(
-                  children: [
-                    AppAvatar(
-                      imageUrl: userAsync.value?.profilePicture,
-                      radius: 24,
-                      role: userAsync.value?.role ?? widget.story.authorRole,
-                      isAnonymous: !widget.story.displayAuthorName,
-                      showRing: true,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              userAsync.when(
-                                data: (user) {
-                                  final displayName = user?.displayName;
-                                  final username = user?.username;
-
-                                  String authorText =
-                                      'Author ${widget.story.authorId}';
-                                  if (!widget.story.displayAuthorName) {
-                                    authorText = 'Anonymous';
-                                  } else if (displayName != null &&
-                                      displayName.isNotEmpty) {
-                                    authorText = displayName;
-                                  } else if (username != null &&
-                                      username.isNotEmpty) {
-                                    authorText = '@$username';
-                                  }
-
-                                  return Text(
-                                    authorText,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  );
-                                },
-                                loading: () => Text(
-                                  !widget.story.displayAuthorName
-                                      ? 'Anonymous'
-                                      : 'Loading...',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                error: (_, __) => Text(
-                                  !widget.story.displayAuthorName
-                                      ? 'Anonymous'
-                                      : 'Author',
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              UserBadge(
-                                role: userAsync.value?.role ??
-                                    widget.story.authorRole,
-                                isVerified: userAsync.value?.isVerified ??
-                                    widget.story.isAuthorVerified,
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              userAsync.maybeWhen(
-                                data: (user) {
-                                  if (widget.story.displayAuthorName &&
-                                      user != null &&
-                                      (user.username?.isNotEmpty ?? false) &&
-                                      (user.displayName.isNotEmpty ?? false)) {
-                                    return Padding(
-                                      padding: const EdgeInsets.only(
-                                          top: 2.0, bottom: 2.0),
-                                      child: Text(
-                                        '@${user.username}',
-                                        style:
-                                            theme.textTheme.bodySmall?.copyWith(
-                                          color: theme.colorScheme.primary,
-                                          fontWeight: FontWeight.w500,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                  return const SizedBox.shrink();
-                                },
-                                orElse: () => const SizedBox.shrink(),
-                              ),
-                              SizedBox(
-                                width: 5,
-                              ),
-                              Text(
-                                _formatDate(widget.story.publishedAt),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.textTheme.bodySmall?.color
-                                      ?.withValues(alpha: 0.7),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                padding: const EdgeInsets.fromLTRB(18.0, 18.0, 18.0, 16.0),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: canOpenProfile
+                      ? () {
+                          HapticFeedback.selectionClick();
+                          context.push(
+                            AppRoutes.publicProfile(widget.story.authorId),
+                          );
+                        }
+                      : null,
+                  child: Row(
+                    children: [
+                      AppAvatar(
+                        imageUrl: userAsync.value?.profilePicture,
+                        radius: 22,
+                        role: userAsync.value?.role ?? widget.story.authorRole,
+                        isAnonymous: !widget.story.displayAuthorName,
+                        showRing: true,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: userAsync.when(
+                                    data: (user) {
+                                      final displayName = user?.displayName;
+                                      final username = user?.username;
+
+                                      String authorText =
+                                          'Author ${widget.story.authorId}';
+                                      if (!widget.story.displayAuthorName) {
+                                        authorText = 'Anonymous';
+                                      } else if (displayName != null &&
+                                          displayName.isNotEmpty) {
+                                        authorText = displayName;
+                                      } else if (username != null &&
+                                          username.isNotEmpty) {
+                                        authorText = '@$username';
+                                      }
+
+                                      return Text(
+                                        authorText,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleMedium
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      );
+                                    },
+                                    loading: () => Text(
+                                      !widget.story.displayAuthorName
+                                          ? 'Anonymous'
+                                          : 'Loading...',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    error: (_, __) => Text(
+                                      !widget.story.displayAuthorName
+                                          ? 'Anonymous'
+                                          : 'Author',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                UserBadge(
+                                  role: userAsync.value?.role ??
+                                      widget.story.authorRole,
+                                  isVerified: widget.story.displayAuthorName &&
+                                      ((userAsync.value?.isVerified ?? false) ||
+                                          widget.story.isAuthorVerified),
+                                  iconSize: 15,
+                                ),
+                              ],
+                            ),
+                            Row(
+                              children: [
+                                userAsync.maybeWhen(
+                                  data: (user) {
+                                    if (widget.story.displayAuthorName &&
+                                        user != null &&
+                                        (user.username?.isNotEmpty ?? false) &&
+                                        user.displayName.isNotEmpty) {
+                                      return Padding(
+                                        padding: const EdgeInsets.only(
+                                          top: 2.0,
+                                          bottom: 2.0,
+                                          right: 6.0,
+                                        ),
+                                        child: Text(
+                                          '@${user.username}',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color:
+                                                    theme.colorScheme.primary,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                        ),
+                                      );
+                                    }
+                                    return const SizedBox.shrink();
+                                  },
+                                  orElse: () => const SizedBox.shrink(),
+                                ),
+                                Text(
+                                  _formatDate(widget.story.publishedAt),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.textTheme.bodySmall?.color
+                                        ?.withValues(alpha: 0.7),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
+
+              // Verified Story Badge (left-aligned above title, matching Story Detail)
+              if (widget.story.isVerified)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20.0, 0, 20.0, 10.0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: VerifiedStoryBadge(),
+                  ),
+                ),
 
               // The Title
               if (widget.story.heading.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(
-                      left: 20.0, right: 20.0, bottom: 20.0, top: 0),
+                      left: 20.0, right: 20.0, bottom: 16.0, top: 0),
                   child: Text(
                     widget.story.heading,
                     style: theme.textTheme.headlineLarge
                         ?.copyWith(fontSize: 20, letterSpacing: 1.1),
                   ),
-                ),
-              if (widget.story.isVerifiedStory)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    const Padding(
-                      padding: const EdgeInsets.only(
-                          right: 20.0, left: 20.0, top: 0, bottom: 16),
-                      child: const VerifiedStoryBadge(),
-                    ),
-                  ],
                 ),
               // The Content
               Padding(
@@ -345,25 +379,28 @@ class _StoryCardState extends ConsumerState<StoryCard>
 
                     // Hashtags
                     if (widget.story.hashtagsList.isNotEmpty) ...[
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 14),
                       Wrap(
-                        spacing: 8.0,
-                        runSpacing: 8.0,
+                        spacing: 7.0,
+                        runSpacing: 7.0,
                         children: widget.story.hashtagsList.map((tag) {
                           return Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 10.0, vertical: 4.0),
+                              horizontal: 10.0,
+                              vertical: 4.0,
+                            ),
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primary
-                                  .withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(12),
+                              color: theme.colorScheme.primary.withValues(
+                                alpha: isDark ? 0.13 : 0.09,
+                              ),
+                              borderRadius: BorderRadius.circular(100),
                             ),
                             child: Text(
                               '#$tag',
                               style: TextStyle(
                                 color: theme.colorScheme.primary,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           );

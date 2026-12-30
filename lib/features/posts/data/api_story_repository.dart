@@ -50,10 +50,29 @@ class ApiStoryRepository implements StoryRepository {
   }
 
   StoryModel _mapApiToStoryModel(Map<String, dynamic> json) {
+    final author = json['author'] != null
+        ? UserModel.fromMap(Map<String, dynamic>.from(json['author'] as Map))
+        : null;
+    final verificationStatus =
+        (json['verificationStatus'] ?? json['verification_status'] ?? 'none')
+            .toString();
+    final isVerifiedStory =
+        json['isVerifiedStory'] == true ||
+        json['is_verified_story'] == true ||
+        verificationStatus.toLowerCase() == 'verified';
+    final isAuthorVerified =
+        author?.isVerified == true ||
+        json['isAuthorVerified'] == true ||
+        json['is_author_verified'] == true;
+    final authorRole =
+        author?.role ?? parseUserRole(json['authorRole'] ?? json['author_role']);
+
     return StoryModel(
       storyId: json['id'] ?? '',
       authorId: json['authorId'] ?? json['author_id'] ?? '',
-      author: json['author'] != null ? UserModel.fromMap(json['author'] as Map<String, dynamic>) : null,
+      author: author,
+      authorRole: authorRole,
+      isAuthorVerified: isAuthorVerified,
       type: StoryType.values.firstWhere(
         (e) => e.name == json['type'],
         orElse: () => StoryType.story,
@@ -85,8 +104,8 @@ class ApiStoryRepository implements StoryRepository {
       }).toList().cast<UserModel>() ?? <UserModel>[],
       hashtagsList: List<String>.from(json['tags'] ?? []),
       readingTime: json['readingTime'] ?? json['reading_time'] ?? 0,
-      isVerifiedStory: json['isVerifiedStory'] ?? json['is_verified_story'] ?? false,
-      verificationStatus: json['verificationStatus'] ?? json['verification_status'] ?? 'pending',
+      isVerifiedStory: isVerifiedStory,
+      verificationStatus: verificationStatus,
       qrId: json['qrId'] ?? json['qr_id'] ?? '',
       displayAuthorName: json['displayAuthorName'] ?? json['display_author_name'] ?? true,
       isHidden: json['isHidden'] ?? json['is_hidden'] ?? false,

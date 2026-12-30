@@ -1155,7 +1155,11 @@ class _SuggestedContactsGrid extends ConsumerWidget {
                           ),
                           if (user.isVerified) ...[
                             const SizedBox(width: 2),
-                            Icon(Icons.verified, size: 11, color: primary),
+                            UserBadge(
+                              role: user.role,
+                              isVerified: true,
+                              iconSize: 11,
+                            ),
                           ],
                         ],
                       ),

@@ -11,6 +11,7 @@ import 'package:healing_milestones/features/journey/presentation/screens/my_path
 import 'package:healing_milestones/features/journey/presentation/screens/together_feed_screen.dart';
 import 'package:healing_milestones/features/profile/presentation/screens/profile_screen.dart';
 
+import 'package:healing_milestones/features/chat/presentation/providers/chat_providers.dart';
 import 'package:healing_milestones/features/chat/presentation/screens/inbox_screen.dart';
 import '../../../../features/auth/data/auth_provider.dart';
 import '../providers/home_tab_provider.dart';
@@ -186,49 +187,98 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
+            color: theme.scaffoldBackgroundColor,
             border: Border(
               top: BorderSide(
-                color: Theme.of(context).dividerColor,
-                width: 0.5,
+                color: theme.colorScheme.onSurface.withValues(
+                  alpha: theme.brightness == Brightness.dark ? 0.09 : 0.07,
+                ),
+                width: 0.8,
               ),
             ),
           ),
           child: SafeArea(
+            top: false,
             child: SizedBox(
-              height: 60,
+              height: 62,
               child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildNavItem(
-                    icon: Icons.home_outlined,
-                    activeIcon: Icons.home_rounded,
-                    index: 0,
-                    theme: theme,
+                  Expanded(
+                    child: _buildNavItem(
+                      icon: Icons.home_outlined,
+                      activeIcon: Icons.home_rounded,
+                      label: 'Home',
+                      index: 0,
+                      currentIndex: currentIndex,
+                      theme: theme,
+                    ),
                   ),
-                  _buildNavItem(
-                    icon: Icons.timeline,
-                    activeIcon: Icons.timeline_rounded,
-                    index: 1,
-                    theme: theme,
+                  Expanded(
+                    child: _buildNavItem(
+                      icon: Icons.timeline_outlined,
+                      activeIcon: Icons.timeline_rounded,
+                      label: 'Milestones',
+                      index: 1,
+                      currentIndex: currentIndex,
+                      theme: theme,
+                    ),
                   ),
-                  _buildNavItem(
-                    icon: Icons.eco_outlined,
-                    activeIcon: Icons.eco_rounded,
-                    index: 2,
-                    theme: theme,
+                  Expanded(
+                    child: _buildNavItem(
+                      icon: Icons.eco_outlined,
+                      activeIcon: Icons.eco_rounded,
+                      label: 'My Path',
+                      index: 2,
+                      currentIndex: currentIndex,
+                      theme: theme,
+                    ),
                   ),
-                  _buildNavItem(
-                    icon: Icons.forum_outlined,
-                    activeIcon: Icons.forum_rounded,
-                    index: 3,
-                    theme: theme,
+                  Expanded(
+                    child: Consumer(
+                      builder: (context, ref, _) {
+                        int unreadTotal = 0;
+                        if (isAuthenticated) {
+                          final uid = authState?.userModel?.userId;
+                          if (uid != null) {
+                            final active =
+                                ref.watch(activeChatsProvider).value ??
+                                const [];
+                            final pending =
+                                ref.watch(pendingRequestsProvider).value ??
+                                const [];
+                            for (final room in active) {
+                              if (room.lastMessageSenderId != uid) {
+                                unreadTotal += room.unreadCount[uid] ?? 0;
+                              }
+                            }
+                            for (final room in pending) {
+                              if (room.lastMessageSenderId != uid) {
+                                unreadTotal += room.unreadCount[uid] ?? 0;
+                              }
+                            }
+                          }
+                        }
+                        return _buildNavItem(
+                          icon: Icons.forum_outlined,
+                          activeIcon: Icons.forum_rounded,
+                          label: 'Chats',
+                          index: 3,
+                          currentIndex: currentIndex,
+                          theme: theme,
+                          unreadCount: unreadTotal,
+                        );
+                      },
+                    ),
                   ),
-                  _buildNavItem(
-                    icon: Icons.person_outline_rounded,
-                    activeIcon: Icons.person_rounded,
-                    index: 4,
-                    theme: theme,
+                  Expanded(
+                    child: _buildNavItem(
+                      icon: Icons.person_outline_rounded,
+                      activeIcon: Icons.person_rounded,
+                      label: 'Profile',
+                      index: 4,
+                      currentIndex: currentIndex,
+                      theme: theme,
+                    ),
                   ),
                 ],
               ),
@@ -242,49 +292,59 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget _buildNavItem({
     required IconData icon,
     required IconData activeIcon,
+    required String label,
     required int index,
+    required int currentIndex,
     required ThemeData theme,
     int unreadCount = 0,
   }) {
-    final isSelected = ref.read(homeTabProvider) == index;
-    Widget iconWidget = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 300),
-      transitionBuilder: (child, animation) {
-        return FadeTransition(opacity: animation, child: child);
-      },
-      child: Icon(
-        isSelected ? activeIcon : icon,
-        key: ValueKey<bool>(isSelected),
-        color: isSelected
-            ? theme.colorScheme.primary
-            : theme.colorScheme.onSurface.withValues(alpha: 0.4),
-        size: 28,
-        shadows: isSelected
-            ? [
-                Shadow(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.6),
-                  blurRadius: 12.0,
-                ),
-              ]
-            : null,
-      ),
+    final isSelected = currentIndex == index;
+    final activeColor = theme.colorScheme.primary;
+    final inactiveColor = theme.colorScheme.onSurfaceVariant.withValues(
+      alpha: 0.65,
+    );
+
+    Widget iconWidget = Icon(
+      isSelected ? activeIcon : icon,
+      color: isSelected ? activeColor : inactiveColor,
+      size: 24,
     );
 
     if (unreadCount > 0) {
       iconWidget = Badge(
         isLabelVisible: true,
-        label: Text(unreadCount > 9 ? '9+' : unreadCount.toString()),
+        backgroundColor: activeColor,
+        textColor: theme.colorScheme.onPrimary,
+        label: Text(
+          unreadCount > 99 ? '99+' : '$unreadCount',
+          style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800),
+        ),
         child: iconWidget,
       );
     }
 
     return GestureDetector(
-      onTap: () => _onBottomNavTapped(index),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        _onBottomNavTapped(index);
+      },
       behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 70,
-        alignment: Alignment.center,
-        child: iconWidget,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          iconWidget,
+          const SizedBox(height: 3),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10.5,
+              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+              color: isSelected ? activeColor : inactiveColor,
+            ),
+          ),
+        ],
       ),
     );
   }

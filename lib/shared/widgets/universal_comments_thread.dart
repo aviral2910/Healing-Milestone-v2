@@ -13,10 +13,10 @@ import 'package:healing_milestones/features/journey/data/providers/paginated_jou
 import 'package:healing_milestones/features/posts/data/paginated_comments_provider.dart';
 import 'package:healing_milestones/features/posts/data/story_providers.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
-import 'package:healing_milestones/shared/widgets/app_loader.dart';
 import 'package:healing_milestones/shared/widgets/chat_input_field.dart';
 import 'package:healing_milestones/shared/widgets/moderation_actions.dart';
 import 'package:healing_milestones/shared/widgets/quick_emoji_bar.dart';
+import 'package:shimmer/shimmer.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 enum CommentThreadType { story, journey }
@@ -271,7 +271,9 @@ class _UniversalCommentsThreadState
                 ),
               );
             },
-            loading: () => const Center(child: AppLoader()),
+            loading: () => _CommentsShimmerList(
+              scrollController: widget.scrollController,
+            ),
             error: (e, st) => Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -567,15 +569,37 @@ class _CommentBubble extends ConsumerWidget {
                         child: Row(
                           children: [
                             Flexible(
-                              child: Text(
-                                resolvedName,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: theme.colorScheme.onSurface,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                              child: userAsync.isLoading && user == null
+                                  ? Shimmer.fromColors(
+                                      baseColor:
+                                          theme.brightness == Brightness.dark
+                                          ? Colors.white10
+                                          : Colors.black12,
+                                      highlightColor:
+                                          theme.brightness == Brightness.dark
+                                          ? Colors.white24
+                                          : Colors.black26,
+                                      child: Container(
+                                        width: 88,
+                                        height: 12,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      resolvedName,
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: theme.colorScheme.onSurface,
+                                          ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                             ),
                             if (user != null && user.isVerified) ...[
                               const SizedBox(width: 4),
@@ -647,6 +671,130 @@ class _CommentBubble extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _CommentsShimmerList extends StatelessWidget {
+  final ScrollController? scrollController;
+
+  const _CommentsShimmerList({this.scrollController});
+
+  static const _skeletonSpecs = [
+    (nameWidth: 108.0, line1Factor: 0.94, line2Factor: 0.62),
+    (nameWidth: 84.0, line1Factor: 0.78, line2Factor: 0.0),
+    (nameWidth: 124.0, line1Factor: 0.96, line2Factor: 0.80),
+    (nameWidth: 92.0, line1Factor: 0.86, line2Factor: 0.48),
+    (nameWidth: 102.0, line1Factor: 0.72, line2Factor: 0.0),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final base = isDark ? Colors.white10 : Colors.black12;
+    final highlight = isDark ? Colors.white24 : Colors.black26;
+    final bubbleFill = theme.scaffoldBackgroundColor.withValues(alpha: 0.55);
+    final bubbleBorder = theme.dividerColor.withValues(alpha: 0.18);
+
+    return ListView.separated(
+      controller: scrollController,
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+      itemCount: _skeletonSpecs.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final spec = _skeletonSpecs[index];
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Shimmer.fromColors(
+                baseColor: base,
+                highlightColor: highlight,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 11),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(13, 12, 14, 13),
+                decoration: BoxDecoration(
+                  color: bubbleFill,
+                  borderRadius: BorderRadius.circular(18).copyWith(
+                    topLeft: const Radius.circular(5),
+                  ),
+                  border: Border.all(color: bubbleBorder),
+                ),
+                child: Shimmer.fromColors(
+                  baseColor: base,
+                  highlightColor: highlight,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: spec.nameWidth,
+                            height: 12,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 28,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      FractionallySizedBox(
+                        widthFactor: spec.line1Factor,
+                        child: Container(
+                          height: 11,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ),
+                      if (spec.line2Factor > 0) ...[
+                        const SizedBox(height: 7),
+                        FractionallySizedBox(
+                          widthFactor: spec.line2Factor,
+                          child: Container(
+                            height: 11,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

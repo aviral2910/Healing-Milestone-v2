@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:healing_milestones/shared/widgets/app_loader.dart';
 
@@ -155,6 +156,8 @@ class _WalkingWithListItem extends StatelessWidget {
               authorName: journey.authorName,
               authorAvatar: journey.authorAvatar,
               authorId: journey.authorUid,
+              authorRole: journey.authorRole,
+              authorIsVerified: journey.authorIsVerified,
               isMine: false,
               visibility: journey.visibility,
               initialIsFollowing: isFollowing,
@@ -199,7 +202,7 @@ class _WalkingWithListItem extends StatelessWidget {
                       children: [
                         Icon(Icons.route_rounded, size: 13, color: primary),
                         const SizedBox(width: 5),
-                        Expanded(
+                        Flexible(
                           child: Text(
                             journey.visibility == MilestoneVisibility.anonymous
                                 ? 'Anonymous'
@@ -212,6 +215,16 @@ class _WalkingWithListItem extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (journey.visibility !=
+                                MilestoneVisibility.anonymous &&
+                            journey.authorIsVerified) ...[
+                          const SizedBox(width: 4),
+                          UserBadge(
+                            role: UserBadge.parseRole(journey.authorRole),
+                            isVerified: true,
+                            iconSize: 13,
+                          ),
+                        ],
                       ],
                     ),
                     if (journey.categories.isNotEmpty) ...[

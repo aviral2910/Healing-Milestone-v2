@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/models/user_model.dart';
+import '../../../../core/presentation/widgets/user_badge.dart';
 import '../../data/repository_providers.dart';
 import '../../data/auth_provider.dart';
 import '../../../../shared/widgets/app_avatar.dart';
@@ -197,10 +198,10 @@ class _SuggestedFollowsScreenState extends ConsumerState<SuggestedFollowsScreen>
                                                               ),
                                                               if (user.isVerified) ...[
                                                                 const SizedBox(width: 4),
-                                                                Icon(
-                                                                  Icons.verified,
-                                                                  size: 16,
-                                                                  color: theme.colorScheme.primary,
+                                                                UserBadge(
+                                                                  role: user.role,
+                                                                  isVerified: true,
+                                                                  iconSize: 15,
                                                                 ),
                                                               ],
                                                             ],

@@ -5,42 +5,56 @@ class UserBadge extends StatelessWidget {
   final UserRole role;
   final bool isVerified;
   final double iconSize;
+  final bool onDarkOverlay;
 
   const UserBadge({
     super.key,
     required this.role,
     this.isVerified = false,
     this.iconSize = 16.0,
+    this.onDarkOverlay = false,
   });
 
+  static UserRole parseRole(dynamic role) => parseUserRole(role);
+
+  Color _goldColor(BuildContext context) {
+    final isDark =
+        onDarkOverlay || Theme.of(context).brightness == Brightness.dark;
+    return isDark ? const Color(0xFFEAC54F) : const Color(0xFFC8961E);
+  }
+
   Widget _buildShinyBadge(BuildContext context, IconData innerIcon) {
+    final gold = _goldColor(context);
+    final innerSize = (iconSize - 4).clamp(7.0, 20.0);
+    final circleSize = (iconSize - 2).clamp(8.0, 24.0);
+
     return Stack(
       alignment: Alignment.center,
       children: [
-        // 1. The outer verified starburst shape
+        // 1. Outer verified starburst shape
         Icon(
           Icons.verified,
-          color: const Color(0xFFFFD700), // Golden color
-          size: iconSize + 4,
+          color: gold,
+          size: iconSize + 3,
           shadows: [
             Shadow(
-              color: const Color(0xFFFFD700).withValues(alpha: 0.4),
+              color: gold.withValues(alpha: 0.35),
               blurRadius: 4,
               offset: const Offset(0, 1),
-            )
+            ),
           ],
         ),
-        // 2. A gold circle to cover the transparent checkmark hole in the middle
+        // 2. Solid gold center covering the checkmark cutout
         Icon(
           Icons.circle,
-          color: const Color(0xFFFFD700),
-          size: iconSize - 2, 
+          color: gold,
+          size: circleSize,
         ),
-        // 3. The actual role icon, colored to look like it's cut out (background color)
+        // 3. High-contrast role glyph etched into the badge
         Icon(
           innerIcon,
-          color: Theme.of(context).cardColor, // App background color
-          size: iconSize - 4, // Smaller to fit inside
+          color: const Color(0xFF1A1406),
+          size: innerSize,
         ),
       ],
     );
@@ -50,43 +64,41 @@ class UserBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!isVerified) return const SizedBox.shrink();
 
-    List<Widget> badges = [];
+    final gold = _goldColor(context);
+    final List<Widget> badges = [];
 
-    // Verified Status
-    // Don't show the verified tick for roles that inherently imply verification
-    bool showVerifiedTick = isVerified && 
-        role != UserRole.healthcareProfessional && 
+    // Verified tick for standard verified members; role badges inherently show verification
+    final bool showVerifiedTick =
+        isVerified &&
+        role != UserRole.healthcareProfessional &&
         role != UserRole.organization;
 
     if (showVerifiedTick) {
       badges.add(
         Icon(
           Icons.verified,
-          color: const Color(0xFFFFD700), // Golden color for verified
-          size: iconSize + 2,
+          color: gold,
+          size: iconSize + 1.5,
           shadows: [
             Shadow(
-              color: const Color(0xFFFFD700).withValues(alpha: 0.4),
+              color: gold.withValues(alpha: 0.35),
               blurRadius: 4,
               offset: const Offset(0, 1),
-            )
+            ),
           ],
         ),
       );
     }
 
-    // Role-specific Badges
     Widget? roleBadge;
     switch (role) {
       case UserRole.healthcareProfessional:
-        roleBadge = _buildShinyBadge(context, Icons.medical_services);
+        roleBadge = _buildShinyBadge(context, Icons.medical_services_rounded);
         break;
       case UserRole.organization:
-        roleBadge = _buildShinyBadge(context, Icons.domain);
+        roleBadge = _buildShinyBadge(context, Icons.domain_rounded);
         break;
-
       case UserRole.member:
-        // No additional role badge by default
         break;
     }
 

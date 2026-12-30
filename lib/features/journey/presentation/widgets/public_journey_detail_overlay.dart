@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../../core/presentation/widgets/healing_error_view.dart';
+import '../../../../core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers/journey_providers.dart';
@@ -21,6 +22,8 @@ class PublicJourneyDetailOverlay extends ConsumerStatefulWidget {
   final String? authorName;
   final String? authorAvatar;
   final String? authorId;
+  final String? authorRole;
+  final bool authorIsVerified;
   final bool isMine;
   final MilestoneVisibility visibility;
   final bool initialIsFollowing;
@@ -33,6 +36,8 @@ class PublicJourneyDetailOverlay extends ConsumerStatefulWidget {
     this.authorName,
     this.authorAvatar,
     this.authorId,
+    this.authorRole,
+    this.authorIsVerified = false,
     required this.isMine,
     required this.visibility,
     this.initialIsFollowing = false,
@@ -50,6 +55,8 @@ class PublicJourneyDetailOverlay extends ConsumerStatefulWidget {
     String? authorName,
     String? authorAvatar,
     String? authorId,
+    String? authorRole,
+    bool authorIsVerified = false,
     required bool isMine,
     required MilestoneVisibility visibility,
     bool initialIsFollowing = false,
@@ -69,6 +76,8 @@ class PublicJourneyDetailOverlay extends ConsumerStatefulWidget {
           authorName: authorName,
           authorAvatar: authorAvatar,
           authorId: authorId,
+          authorRole: authorRole,
+          authorIsVerified: authorIsVerified,
           isMine: isMine,
           visibility: visibility,
           initialIsFollowing: initialIsFollowing,
@@ -152,14 +161,11 @@ class _PublicJourneyDetailOverlayState
         ? milestonesList.first
         : null;
 
-    final bool isDoctor =
-        firstMilestone != null &&
-        (firstMilestone.authorRole == 'healthcareProfessional' ||
-            (firstMilestone.authorRole?.toLowerCase().contains('organi') ??
-                false));
-    final bool isOrganization =
-        firstMilestone?.authorRole?.toLowerCase().contains('organi') ?? false;
-    final bool isVerified = firstMilestone?.authorIsVerified ?? false;
+    final String? resolvedRole =
+        widget.authorRole ?? firstMilestone?.authorRole;
+    final bool isVerified =
+        widget.visibility != MilestoneVisibility.anonymous &&
+        (widget.authorIsVerified || (firstMilestone?.authorIsVerified ?? false));
     final String? authorTitle = firstMilestone?.authorTitle;
 
     final bool isMyAnonymousJourney =
@@ -299,7 +305,7 @@ class _PublicJourneyDetailOverlayState
                                       AppAvatar(
                                         imageUrl: widget.authorAvatar,
                                         radius: 20,
-                                        role: (milestonesAsync.value?.items.isNotEmpty == true ? milestonesAsync.value!.items.first.authorRole : null),
+                                        role: resolvedRole,
                                         isAnonymous:
                                             widget.visibility ==
                                             MilestoneVisibility.anonymous,
@@ -343,12 +349,12 @@ class _PublicJourneyDetailOverlayState
                                                 ),
                                                 if (isVerified) ...[
                                                   const SizedBox(width: 4),
-                                                  Icon(
-                                                    Icons.verified,
-                                                    color: theme
-                                                        .colorScheme
-                                                        .primary,
-                                                    size: 16,
+                                                  UserBadge(
+                                                    role: UserBadge.parseRole(
+                                                      resolvedRole,
+                                                    ),
+                                                    isVerified: true,
+                                                    iconSize: 15,
                                                   ),
                                                 ],
                                               ],

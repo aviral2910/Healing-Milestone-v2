@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/providers/journey_providers.dart';
 import '../../data/models/journey_models.dart';
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 import '../widgets/public_journey_detail_overlay.dart';
 import 'journey_detail_screen.dart';
@@ -115,6 +116,8 @@ class _PublicUserJourneyListItem extends StatelessWidget {
             authorName: journey.authorName,
             authorAvatar: journey.authorAvatar,
             authorId: journey.authorUid,
+            authorRole: journey.authorRole,
+            authorIsVerified: journey.authorIsVerified,
             isMine: false,
             visibility: journey.visibility,
             initialIsFollowing: journey.isFollowing,
@@ -125,18 +128,11 @@ class _PublicUserJourneyListItem extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: const Color(0xFF161616), // Match feed aesthetic
+          color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
             color: theme.colorScheme.primary.withValues(alpha: 0.2),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: theme.colorScheme.primary.withValues(alpha: 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Row(
           children: [
@@ -153,14 +149,31 @@ class _PublicUserJourneyListItem extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    journey.authorName ?? 'Anonymous',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: theme.colorScheme.onSurface,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          journey.visibility == MilestoneVisibility.anonymous
+                              ? 'Anonymous'
+                              : (journey.authorName ?? 'Anonymous'),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: theme.colorScheme.onSurface,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (journey.visibility != MilestoneVisibility.anonymous &&
+                          journey.authorIsVerified) ...[
+                        const SizedBox(width: 4),
+                        UserBadge(
+                          role: UserBadge.parseRole(journey.authorRole),
+                          isVerified: true,
+                          iconSize: 15,
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: 6),
                   Row(

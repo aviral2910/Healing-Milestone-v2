@@ -65,22 +65,26 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
     final authState = ref.watch(authProvider).value;
     final hasAuthError = ref.watch(authProvider).hasError;
     final isAuthenticated = authState?.status == AuthStatus.authenticated;
 
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       resizeToAvoidBottomInset: false,
       body: SafeArea(
         bottom: false,
         child: NestedScrollView(
           controller: _outerScrollController,
-
           headerSliverBuilder: (context, innerBoxIsScrolled) {
             return [
               CommonSliverAppBar(
                 isHeroEnabled: widget.isActiveTab,
-                // isVisible: _topTabController.index != 1,
                 onSearchTapped: widget.onSearchTapped,
               ),
               SliverPersistentHeader(
@@ -88,20 +92,20 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
                 delegate: _TabBarDelegate(
                   TabBar(
                     controller: _topTabController,
-                    indicatorColor: theme.colorScheme.primary,
-                    indicatorWeight: 1,
-                    labelColor: theme.colorScheme.primary,
-                    unselectedLabelColor: theme.colorScheme.onSurface
-                        .withValues(alpha: 0.5),
-                    labelStyle: const TextStyle(
-                      fontWeight: FontWeight.w200,
-                      fontSize: 15,
-                    ),
-                    unselectedLabelStyle: const TextStyle(
-                      fontWeight: FontWeight.w200,
+                    indicatorColor: primary,
+                    indicatorWeight: 2.5,
+                    indicatorSize: TabBarIndicatorSize.label,
+                    labelColor: primary,
+                    unselectedLabelColor: theme.colorScheme.onSurfaceVariant,
+                    labelStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                       fontSize: 14,
                     ),
-                    dividerColor: theme.dividerColor,
+                    unselectedLabelStyle: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                    dividerColor: Colors.transparent,
                     tabs: const [
                       Tab(text: 'For You'),
                       Tab(text: 'Following'),
@@ -109,6 +113,7 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
                     ],
                   ),
                   theme.scaffoldBackgroundColor,
+                  hairline,
                 ),
               ),
             ];
@@ -133,6 +138,7 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
                         isActiveTab:
                             widget.isActiveTab && _topTabController.index == 1,
                         onSearchTapped: widget.onSearchTapped,
+                        onExploreForYou: () => _topTabController.animateTo(0),
                       )
                     : const GuestAuthWallWidget(
                         title: 'Follow Inspiring Stories',
@@ -159,13 +165,14 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
 class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   final TabBar _tabBar;
   final Color backgroundColor;
+  final Color hairline;
 
-  _TabBarDelegate(this._tabBar, this.backgroundColor);
+  _TabBarDelegate(this._tabBar, this.backgroundColor, this.hairline);
 
   @override
-  double get minExtent => _tabBar.preferredSize.height;
+  double get minExtent => _tabBar.preferredSize.height + 1;
   @override
-  double get maxExtent => _tabBar.preferredSize.height;
+  double get maxExtent => _tabBar.preferredSize.height + 1;
 
   @override
   Widget build(
@@ -173,11 +180,19 @@ class _TabBarDelegate extends SliverPersistentHeaderDelegate {
     double shrinkOffset,
     bool overlapsContent,
   ) {
-    return Container(color: backgroundColor, child: _tabBar);
+    return Container(
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        border: Border(bottom: BorderSide(color: hairline)),
+      ),
+      child: _tabBar,
+    );
   }
 
   @override
   bool shouldRebuild(_TabBarDelegate oldDelegate) {
-    return oldDelegate._tabBar != _tabBar;
+    return oldDelegate._tabBar != _tabBar ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.hairline != hairline;
   }
 }

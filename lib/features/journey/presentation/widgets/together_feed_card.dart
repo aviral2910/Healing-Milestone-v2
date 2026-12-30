@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/features/journey/data/providers/paginated_journey_milestones_provider.dart';
 import 'package:healing_milestones/shared/utils/share_utils.dart';
@@ -247,6 +248,8 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
           authorName: widget.milestone.authorName,
           authorAvatar: widget.milestone.authorAvatar,
           authorId: widget.milestone.authorUid ?? widget.milestone.userId,
+          authorRole: widget.milestone.authorRole,
+          authorIsVerified: widget.milestone.authorIsVerified,
           isMine: widget.milestone.isMine,
           visibility: widget.milestone.visibility,
           initialIsFollowing: widget.milestone.isFollowing,
@@ -457,12 +460,16 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                                             ),
                                       ),
                                     ),
-                                    if (widget.milestone.authorIsVerified) ...[
+                                    if (widget.milestone.visibility !=
+                                            MilestoneVisibility.anonymous &&
+                                        widget.milestone.authorIsVerified) ...[
                                       const SizedBox(width: 4),
-                                      Icon(
-                                        Icons.verified_rounded,
-                                        color: primary,
-                                        size: 14,
+                                      UserBadge(
+                                        role: UserBadge.parseRole(
+                                          widget.milestone.authorRole,
+                                        ),
+                                        isVerified: true,
+                                        iconSize: 14,
                                       ),
                                     ],
                                   ],

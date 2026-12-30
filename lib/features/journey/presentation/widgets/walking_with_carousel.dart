@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shimmer/shimmer.dart';
 
+import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/shared/widgets/app_avatar.dart';
 
 import '../../data/models/journey_models.dart';
@@ -264,6 +265,8 @@ class _WalkingWithItem extends StatelessWidget {
               authorName: journey.authorName,
               authorAvatar: journey.authorAvatar,
               authorId: journey.authorUid,
+              authorRole: journey.authorRole,
+              authorIsVerified: journey.authorIsVerified,
               isMine: false,
               visibility: journey.visibility,
               initialIsFollowing: isFollowing,
@@ -296,16 +299,32 @@ class _WalkingWithItem extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      journey.visibility == MilestoneVisibility.anonymous
-                          ? 'Anonymous'
-                          : (journey.authorName ?? 'Anonymous'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                    child: Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            journey.visibility == MilestoneVisibility.anonymous
+                                ? 'Anonymous'
+                                : (journey.authorName ?? 'Anonymous'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (journey.visibility !=
+                                MilestoneVisibility.anonymous &&
+                            journey.authorIsVerified) ...[
+                          const SizedBox(width: 4),
+                          UserBadge(
+                            role: UserBadge.parseRole(journey.authorRole),
+                            isVerified: true,
+                            iconSize: 12,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],

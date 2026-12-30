@@ -1596,7 +1596,11 @@ class _MessageBubble extends ConsumerWidget {
                           ),
                           if (!isAnonymous && m.authorIsVerified) ...[
                             const SizedBox(width: 3),
-                            Icon(Icons.verified, size: 12, color: primary),
+                            UserBadge(
+                              role: UserBadge.parseRole(m.authorRole),
+                              isVerified: true,
+                              iconSize: 12,
+                            ),
                           ],
                         ],
                       ),
