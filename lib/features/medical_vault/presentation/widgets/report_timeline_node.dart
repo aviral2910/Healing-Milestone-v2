@@ -15,6 +15,7 @@ import '../../data/models/biomarker_model.dart';
 import '../providers/medical_vault_providers.dart';
 import 'edit_report_overlay.dart';
 import '../../../../core/services/ai_access_service.dart';
+import '../../../../core/theme/app_theme.dart';
 
 enum TimelinePosition { standalone, start, middle, end }
 
@@ -63,7 +64,11 @@ class ReportTimelineNode extends ConsumerWidget {
     return merged;
   }
 
-  void _extractAI(BuildContext context, MedicalRecord report) {
+  void _extractAI(
+    BuildContext context,
+    MedicalRecord report,
+    LabAiQuota? quota,
+  ) {
     final mode = AiAccessService.biomarkerMode;
     if (mode == AiFeatureMode.disabled) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -76,6 +81,15 @@ class ReportTimelineNode extends ConsumerWidget {
         context,
         featureName: 'AI Biomarker Extraction',
       );
+      return;
+    }
+    if (quota != null && (quota.dailyLimit <= 0 || quota.remaining <= 0)) {
+      final msg = quota.dailyLimit <= 0
+          ? 'AI lab extraction is temporarily paused.'
+          : 'Daily AI extraction limit reached (0 of ${quota.dailyLimit} left today). Resets at midnight IST — you can still add metrics manually.';
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
       return;
     }
     Navigator.of(context).push(
@@ -813,62 +827,189 @@ class ReportTimelineNode extends ConsumerWidget {
                                         if (report.files.isNotEmpty &&
                                             AiAccessService.biomarkerMode !=
                                                 AiFeatureMode.disabled) ...[
-                                          InkWell(
-                                            onTap: () =>
-                                                _extractAI(context, report),
-                                            borderRadius: BorderRadius.circular(
-                                              12,
-                                            ),
-                                            child: Container(
-                                              width: double.infinity,
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    vertical: 12,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                gradient: const LinearGradient(
-                                                  begin: Alignment.topLeft,
-                                                  end: Alignment.bottomRight,
-                                                  colors: [
-                                                    Color(0xFF8A2BE2),
-                                                    Color(0xFF4169E1),
-                                                  ],
-                                                ),
-                                                borderRadius:
-                                                    BorderRadius.circular(12),
-                                                boxShadow: [
-                                                  BoxShadow(
-                                                    color: const Color(
-                                                      0xFF4169E1,
-                                                    ).withValues(alpha: 0.3),
-                                                    blurRadius: 8,
-                                                    offset: const Offset(0, 3),
-                                                  ),
-                                                ],
-                                              ),
-                                              child: const Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
+                                          Builder(
+                                            builder: (context) {
+                                              final quota = ref
+                                                  .watch(labAiQuotaProvider)
+                                                  .value;
+                                              final isExhausted =
+                                                  quota != null &&
+                                                  (quota.dailyLimit <= 0 ||
+                                                      quota.remaining <= 0);
+                                              final isDark =
+                                                  theme.brightness ==
+                                                  Brightness.dark;
+                                              final coral = isDark
+                                                  ? const Color(0xFFE56B6F)
+                                                  : const Color(0xFFD1434B);
+
+                                              return Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.stretch,
                                                 children: [
-                                                  Icon(
-                                                    Icons.auto_awesome,
-                                                    color: Colors.white,
-                                                    size: 18,
-                                                  ),
-                                                  SizedBox(width: 8),
-                                                  Text(
-                                                    'Extract Data with AI',
-                                                    style: TextStyle(
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      fontSize: 14,
-                                                      letterSpacing: 0.3,
+                                                  InkWell(
+                                                    onTap: () => _extractAI(
+                                                      context,
+                                                      report,
+                                                      quota,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          14,
+                                                        ),
+                                                    child: Container(
+                                                      width: double.infinity,
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            vertical: 13,
+                                                            horizontal: 14,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        gradient: isExhausted
+                                                            ? null
+                                                            : AppTheme.primaryGradient(
+                                                                context,
+                                                              ),
+                                                        color: isExhausted
+                                                            ? theme
+                                                                  .colorScheme
+                                                                  .onSurface
+                                                                  .withValues(
+                                                                    alpha: isDark
+                                                                        ? 0.08
+                                                                        : 0.06,
+                                                                  )
+                                                            : null,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              14,
+                                                            ),
+                                                        border: isExhausted
+                                                            ? Border.all(
+                                                                color: coral
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.28,
+                                                                    ),
+                                                              )
+                                                            : null,
+                                                      ),
+                                                      child: Row(
+                                                        mainAxisAlignment:
+                                                            MainAxisAlignment
+                                                                .center,
+                                                        children: [
+                                                          Icon(
+                                                            isExhausted
+                                                                ? Icons
+                                                                      .schedule_rounded
+                                                                : Icons
+                                                                      .auto_awesome_rounded,
+                                                            color: isExhausted
+                                                                ? coral
+                                                                : theme
+                                                                      .colorScheme
+                                                                      .onPrimary,
+                                                            size: 18,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 8,
+                                                          ),
+                                                          Flexible(
+                                                            child: Text(
+                                                              isExhausted
+                                                                  ? (quota.dailyLimit <=
+                                                                            0
+                                                                        ? 'AI Extraction Paused'
+                                                                        : 'Daily AI Limit Reached (0/${quota.dailyLimit})')
+                                                                  : 'Extract Data with AI',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                color: isExhausted
+                                                                    ? coral
+                                                                    : theme
+                                                                          .colorScheme
+                                                                          .onPrimary,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                fontSize: 14,
+                                                                letterSpacing:
+                                                                    0.2,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                          if (!isExhausted &&
+                                                              quota != null) ...[
+                                                            const SizedBox(
+                                                              width: 8,
+                                                            ),
+                                                            Container(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        7,
+                                                                    vertical: 2,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color: theme
+                                                                    .colorScheme
+                                                                    .onPrimary
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.18,
+                                                                    ),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      100,
+                                                                    ),
+                                                              ),
+                                                              child: Text(
+                                                                '${quota.remaining}/${quota.dailyLimit}',
+                                                                style: TextStyle(
+                                                                  color: theme
+                                                                      .colorScheme
+                                                                      .onPrimary,
+                                                                  fontSize: 11,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w800,
+                                                                ),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
                                                     ),
                                                   ),
+                                                  if (isExhausted &&
+                                                      quota.dailyLimit > 0)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            top: 6,
+                                                          ),
+                                                      child: Text(
+                                                        'Resets at midnight IST · You can still add metrics manually below.',
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelSmall
+                                                            ?.copyWith(
+                                                              color: theme
+                                                                  .colorScheme
+                                                                  .onSurfaceVariant,
+                                                              fontSize: 11,
+                                                            ),
+                                                      ),
+                                                    ),
                                                 ],
-                                              ),
-                                            ),
+                                              );
+                                            },
                                           ),
                                           const SizedBox(height: 12),
                                         ],
@@ -992,7 +1133,11 @@ class ReportTimelineNode extends ConsumerWidget {
                           padding: EdgeInsets.zero,
                           onSelected: (value) async {
                             if (value == 'extract') {
-                              _extractAI(context, report);
+                              _extractAI(
+                                context,
+                                report,
+                                ref.read(labAiQuotaProvider).value,
+                              );
                             } else if (value == 'edit') {
                               EditReportOverlay.show(context, report);
                             } else if (value == 'delete') {
@@ -1034,6 +1179,14 @@ class ReportTimelineNode extends ConsumerWidget {
                                   (t) =>
                                       t.toLowerCase().contains('prescription'),
                                 );
+                            final quota = ref.read(labAiQuotaProvider).value;
+                            final isExhausted =
+                                quota != null &&
+                                (quota.dailyLimit <= 0 || quota.remaining <= 0);
+                            final coral =
+                                theme.brightness == Brightness.dark
+                                ? const Color(0xFFE56B6F)
+                                : const Color(0xFFD1434B);
                             return [
                               if (!isPrescription &&
                                   AiAccessService.biomarkerMode !=
@@ -1042,9 +1195,13 @@ class ReportTimelineNode extends ConsumerWidget {
                                   value: 'extract',
                                   child: Row(
                                     children: [
-                                      const Icon(
-                                        Icons.auto_awesome,
-                                        color: Colors.purple,
+                                      Icon(
+                                        isExhausted
+                                            ? Icons.schedule_rounded
+                                            : Icons.auto_awesome_rounded,
+                                        color: isExhausted
+                                            ? coral
+                                            : theme.colorScheme.primary,
                                         size: 20,
                                       ),
                                       const SizedBox(width: 8),
@@ -1052,10 +1209,16 @@ class ReportTimelineNode extends ConsumerWidget {
                                         AiAccessService.biomarkerMode ==
                                                 AiFeatureMode.paid
                                             ? 'Extract Data with AI • PRO'
-                                            : 'Extract Data with AI',
-                                        style: const TextStyle(
-                                          color: Colors.purple,
-                                          fontWeight: FontWeight.bold,
+                                            : isExhausted
+                                            ? 'AI Limit Reached (0/${quota.dailyLimit})'
+                                            : (quota != null
+                                                  ? 'Extract with AI (${quota.remaining}/${quota.dailyLimit} left)'
+                                                  : 'Extract Data with AI'),
+                                        style: TextStyle(
+                                          color: isExhausted
+                                              ? coral
+                                              : theme.colorScheme.primary,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ],

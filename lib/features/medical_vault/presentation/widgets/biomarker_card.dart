@@ -70,11 +70,15 @@ class _BiomarkerCardState extends State<BiomarkerCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final b = widget.biomarker;
     final isAbnormal = b.isAbnormal == true;
     final isTextResult = b.resultType != 'numeric';
     final displayValue = b.valueNumeric?.toString() ?? b.valueText ?? '-';
     final unit = b.rawUnit ?? '';
+    final Color reviewAccent = isDark
+        ? const Color(0xFFE56B6F)
+        : const Color(0xFFD1434B);
 
     final padding = widget.compact
         ? const EdgeInsets.all(12)
@@ -85,17 +89,18 @@ class _BiomarkerCardState extends State<BiomarkerCard> {
     final unitFontSize = widget.compact ? 11.0 : 12.0;
 
     Widget buildIcon() {
+      final Color iconAccent = isAbnormal
+          ? reviewAccent
+          : theme.colorScheme.primary;
       return Container(
         padding: EdgeInsets.all(widget.compact ? 8 : 10),
         decoration: BoxDecoration(
-          color: isAbnormal
-              ? Colors.red.withValues(alpha: 0.1)
-              : theme.colorScheme.primaryContainer.withValues(alpha: 0.4),
+          color: iconAccent.withValues(alpha: isDark ? 0.14 : 0.10),
           borderRadius: BorderRadius.circular(widget.compact ? 10 : 12),
         ),
         child: Icon(
-          isAbnormal ? Icons.warning_amber_rounded : Icons.science_rounded,
-          color: isAbnormal ? Colors.red : theme.colorScheme.primary,
+          Icons.science_outlined,
+          color: iconAccent,
           size: iconSize,
         ),
       );
@@ -291,7 +296,9 @@ class _BiomarkerCardState extends State<BiomarkerCard> {
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       fontSize: valueFontSize,
-                      color: isAbnormal ? Colors.red : theme.colorScheme.primary,
+                      color: isAbnormal
+                          ? reviewAccent
+                          : theme.colorScheme.onSurface,
                     ),
                   ),
                 ),
@@ -343,20 +350,11 @@ class _BiomarkerCardState extends State<BiomarkerCard> {
           color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(widget.compact ? 16 : 20),
           border: Border.all(
-            color: isAbnormal
-                ? Colors.red.withValues(alpha: 0.3)
-                : theme.colorScheme.primary.withValues(alpha: 0.3),
+            color: theme.colorScheme.onSurface.withValues(
+              alpha: isDark ? 0.10 : 0.08,
+            ),
             width: 1,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: isAbnormal
-                  ? Colors.red.withValues(alpha: 0.05)
-                  : Colors.black.withValues(alpha: 0.02),
-              blurRadius: widget.compact ? 6 : 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
         ),
         padding: padding,
         child: isTextResult

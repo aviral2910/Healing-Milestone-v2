@@ -1,74 +1,68 @@
-import 'dart:ui';
 import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../../core/models/user_model.dart';
+import '../../../../core/theme/app_theme.dart';
 import '../../../../features/posts/data/api_hashtag_repository.dart';
 import '../../../../features/posts/data/hashtag_repository.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../shared/widgets/app_loader.dart';
+import '../../../auth/data/auth_provider.dart';
+import '../../data/models/journey_models.dart';
 import '../../data/providers/journey_providers.dart';
 import '../../data/providers/paginated_journey_milestones_provider.dart';
-import '../../data/models/journey_models.dart';
-import '../../../auth/data/auth_provider.dart';
-import '../../../../core/models/user_model.dart';
-import 'package:healing_milestones/shared/widgets/app_loader.dart';
 import 'visibility_picker_sheet.dart';
 
 class CreateJourneyOverlay extends ConsumerStatefulWidget {
   final JourneyModel? initialJourney;
 
-  const CreateJourneyOverlay({Key? key, this.initialJourney}) : super(key: key);
+  const CreateJourneyOverlay({super.key, this.initialJourney});
 
   static Future<void> show(BuildContext context, {JourneyModel? journey}) {
-    return showGeneralDialog(
+    return showModalBottomSheet<void>(
       context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.transparent,
-      transitionDuration: const Duration(milliseconds: 400),
-      pageBuilder: (context, animation, secondaryAnimation) {
-        return CreateJourneyOverlay(initialJourney: journey);
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, child) {
-        return FadeTransition(
-          opacity: CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-          ),
-          child: SlideTransition(
-            position:
-                Tween<Offset>(
-                  begin: const Offset(0, 0.05),
-                  end: Offset.zero,
-                ).animate(
-                  CurvedAnimation(
-                    parent: animation,
-                    curve: Curves.easeOutCubic,
-                  ),
-                ),
-            child: child,
-          ),
-        );
-      },
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => CreateJourneyOverlay(initialJourney: journey),
     );
   }
 
   @override
-  ConsumerState<CreateJourneyOverlay> createState() => _CreateJourneyOverlayState();
+  ConsumerState<CreateJourneyOverlay> createState() =>
+      _CreateJourneyOverlayState();
 }
 
 class _CreateJourneyOverlayState extends ConsumerState<CreateJourneyOverlay> {
+  static const List<String> _kPersonalStarterTags = [
+    'Sleep',
+    'Anxiety',
+    'Rehab',
+    'Recovery',
+    'Fitness',
+    'Nutrition',
+    'Therapy',
+    'Mindfulness',
+  ];
 
-String _toTitleCase(String text) {
-  if (text.trim().isEmpty) return '';
-  return text.trim().split(RegExp(r'\s+')).map((word) {
-    if (word.isEmpty) return '';
-    return word[0].toUpperCase() + word.substring(1).toLowerCase();
-  }).join(' ');
-}
+  static const List<String> _kProStarterTags = [
+    'Rehab',
+    'Diabetes',
+    'Cardiology',
+    'Orthopedics',
+    'Mental Health',
+    'Nutrition',
+    'Recovery',
+    'Preventive',
+  ];
 
-  final _titleController = TextEditingController();
-  final _categoryController = TextEditingController();
-  List<String> _selectedCategories = [];
+  static const int _kMaxCategories = 3;
+
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _categoryController = TextEditingController();
+  final List<String> _selectedCategories = [];
   List<String> _suggestions = [];
   bool _isSearchingCategories = false;
   Timer? _debounce;
@@ -80,24 +74,56 @@ String _toTitleCase(String text) {
     super.initState();
     if (widget.initialJourney != null) {
       _titleController.text = widget.initialJourney!.title;
-      _selectedCategories = List.from(widget.initialJourney!.categories);
+      for (final raw in widget.initialJourney!.categories) {
+        final clean = _normalizeTag(raw);
+        if (clean.isNotEmpty &&
+            clean != 'general' &&
+            !_selectedCategories.contains(clean) &&
+            _selectedCategories.length < _kMaxCategories) {
+          _selectedCategories.add(clean);
+        }
+      }
       _visibility = widget.initialJourney!.visibility;
     }
+    _titleController.addListener(_onFieldChanged);
+    _categoryController.addListener(_onFieldChanged);
+  }
+
+  void _onFieldChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _titleController.removeListener(_onFieldChanged);
+    _categoryController.removeListener(_onFieldChanged);
     _titleController.dispose();
     _categoryController.dispose();
     _debounce?.cancel();
     super.dispose();
   }
 
-    void _onCategoryChanged(String query) {
+  String _normalizeTag(String raw) {
+    return raw
+        .replaceAll('#', '')
+        .trim()
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .toLowerCase();
+  }
+
+  String _formatTagLabel(String tag) {
+    if (tag.isEmpty) return '';
+    return tag
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .map((w) => w[0].toUpperCase() + w.substring(1))
+        .join(' ');
+  }
+
+  void _onCategoryChanged(String query) {
     if (_debounce?.isActive ?? false) _debounce!.cancel();
 
-    final cleanQuery = query.toLowerCase().trim();
-
+    final cleanQuery = _normalizeTag(query);
     if (cleanQuery.isEmpty) {
       setState(() {
         _suggestions = [];
@@ -110,8 +136,10 @@ String _toTitleCase(String text) {
     List<String> localMatches = [];
     if (trendingAsync.hasValue && trendingAsync.value != null) {
       localMatches = trendingAsync.value!
+          .map(_normalizeTag)
           .where(
-            (tag) => tag.startsWith(cleanQuery) && !_selectedCategories.contains(tag),
+            (tag) =>
+                tag.contains(cleanQuery) && !_selectedCategories.contains(tag),
           )
           .take(4)
           .toList();
@@ -127,18 +155,22 @@ String _toTitleCase(String text) {
 
     setState(() => _isSearchingCategories = true);
 
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
+    _debounce = Timer(const Duration(milliseconds: 280), () async {
       try {
         final apiRepo = ref.read(apiHashtagRepositoryProvider);
         final results = await apiRepo.searchHashtags(cleanQuery);
-        
-        if (mounted) {
-          setState(() {
-            _suggestions = results.where((tag) => !_selectedCategories.contains(tag)).toList();
-            _isSearchingCategories = false;
-          });
-        }
-      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _suggestions = results
+              .map(_normalizeTag)
+              .where(
+                (tag) => tag.isNotEmpty && !_selectedCategories.contains(tag),
+              )
+              .take(5)
+              .toList();
+          _isSearchingCategories = false;
+        });
+      } catch (_) {
         if (mounted) {
           setState(() => _isSearchingCategories = false);
         }
@@ -146,321 +178,487 @@ String _toTitleCase(String text) {
     });
   }
 
-  void _addCategory(String query) {
-    final cleanQuery = query.toLowerCase().trim();
-    if (cleanQuery.isNotEmpty && !_selectedCategories.contains(cleanQuery) && _selectedCategories.length < 3) {
-      setState(() {
-        _selectedCategories.add(cleanQuery);
-        _categoryController.clear();
-        _suggestions = [];
-        _isSearchingCategories = false;
-      });
-    } else {
-        _categoryController.clear();
-        setState(() {
-            _suggestions = [];
-        });
-    }
+  void _toggleStarterTag(String label) {
+    HapticFeedback.selectionClick();
+    final slug = _normalizeTag(label);
+    setState(() {
+      if (_selectedCategories.contains(slug)) {
+        _selectedCategories.remove(slug);
+      } else if (_selectedCategories.length < _kMaxCategories) {
+        _selectedCategories.add(slug);
+      }
+    });
   }
 
-  JourneyType _selectedType = JourneyType.personal;
+  void _addCategory(String raw) {
+    final clean = _normalizeTag(raw);
+    if (clean.isEmpty) {
+      _categoryController.clear();
+      setState(() => _suggestions = []);
+      return;
+    }
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (!_selectedCategories.contains(clean) &&
+          _selectedCategories.length < _kMaxCategories) {
+        _selectedCategories.add(clean);
+      }
+      _categoryController.clear();
+      _suggestions = [];
+      _isSearchingCategories = false;
+    });
+  }
+
+  Future<void> _submit() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty || _isSubmitting) return;
+
+    HapticFeedback.mediumImpact();
+    FocusScope.of(context).unfocus();
+
+    // Auto-commit any custom category typed into the field so nothing is silently lost.
+    final finalCategories = List<String>.from(_selectedCategories);
+    final pendingTag = _normalizeTag(_categoryController.text);
+    if (pendingTag.isNotEmpty &&
+        !finalCategories.contains(pendingTag) &&
+        finalCategories.length < _kMaxCategories) {
+      finalCategories.add(pendingTag);
+    }
+    if (finalCategories.isEmpty) {
+      finalCategories.add('general');
+    }
+
+    setState(() => _isSubmitting = true);
+    try {
+      final repo = ref.read(journeyRepositoryProvider);
+      if (widget.initialJourney != null) {
+        await repo.updateJourney(
+          widget.initialJourney!.id,
+          title,
+          finalCategories,
+          _visibility,
+        );
+      } else {
+        await repo.createJourney(title, finalCategories, _visibility);
+      }
+
+      ref.invalidate(myJourneysProvider);
+      ref.invalidate(paginatedJourneyMilestonesProvider);
+      ref.invalidate(recommendedMilestonesProvider);
+      ref.invalidate(followingMilestonesProvider);
+      ref.invalidate(myFloatingMilestonesProvider);
+
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Failed to save journey: $e')));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(currentUserProvider);
-    final isDoctor = user?.role == UserRole.healthcareProfessional || user?.role == UserRole.organization;
-    final Color authorityColor = const Color(0xFF00B4D8);
-
+    final isDoctor =
+        user?.role == UserRole.healthcareProfessional ||
+        user?.role == UserRole.organization;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
     final isEditing = widget.initialJourney != null;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      body: Stack(
-        children: [
-          // Full screen glassmorphism background
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-            child: Container(
-              color: theme.scaffoldBackgroundColor.withValues(alpha: 0.75),
-            ),
-          ),
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.11 : 0.08,
+    );
+    final fieldFill = isDark
+        ? theme.scaffoldBackgroundColor.withValues(alpha: 0.65)
+        : theme.colorScheme.surfaceContainerLow;
 
-          SafeArea(
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24.0,
-                      vertical: 20.0,
+    final starterTags = isDoctor ? _kProStarterTags : _kPersonalStarterTags;
+    final starterSlugs = starterTags.map(_normalizeTag).toSet();
+    final customSelected = _selectedCategories
+        .where((tag) => !starterSlugs.contains(tag))
+        .toList();
+
+    final bool canSubmit =
+        !_isSubmitting && _titleController.text.trim().isNotEmpty;
+    final bool atCategoryLimit = _selectedCategories.length >= _kMaxCategories;
+
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final maxSheetHeight = (screenHeight - keyboardInset).clamp(
+      280.0,
+      screenHeight * 0.88,
+    );
+
+    final String headerTitle = isEditing
+        ? (isDoctor ? 'Edit Care Program' : 'Edit Journey')
+        : (isDoctor ? 'New Care Program' : 'Start a Journey');
+    final String headerSubtitle = isDoctor
+        ? 'Organize recovery tracks, guides, or case series'
+        : 'Group check-ins around one healing goal';
+    final String ctaLabel = isEditing
+        ? 'Save Changes'
+        : (isDoctor ? 'Create Program' : 'Create Journey');
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxSheetHeight),
+        child: Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border(top: BorderSide(color: hairline)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // ─── Pinned Drag Handle & Header ───
+                const SizedBox(height: 10),
+                Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.onSurfaceVariant.withValues(
+                      alpha: 0.35,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Header
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 12, 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: theme.colorScheme.surface,
-                                border: Border.all(
-                                  color: theme.dividerColor.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                              ),
-                              child: IconButton(
-                                onPressed: () => Navigator.of(context).pop(),
-                                icon: const Icon(Icons.close_rounded, size: 24),
-                                style: IconButton.styleFrom(
-                                  padding: const EdgeInsets.all(12),
-                                ),
+                            Text(
+                              headerTitle,
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
                               ),
                             ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    theme.colorScheme.primary.withValues(
-                                      alpha: 0.15,
-                                    ),
-                                    theme.colorScheme.secondary.withValues(
-                                      alpha: 0.05,
-                                    ),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                border: Border.all(
-                                  color: theme.colorScheme.primary.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                                borderRadius: BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                isEditing ? 'Edit Folder' : 'New Folder',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: theme.colorScheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                            const SizedBox(height: 2),
+                            Text(
+                              headerSubtitle,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontSize: 12.5,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 60),
+                      ),
+                      IconButton(
+                        onPressed: _isSubmitting
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          size: 21,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ],
+                  ),
+                ),
 
-                        // Title
+                // ─── Scrollable Form Content ───
+                Flexible(
+                  child: SingleChildScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(22, 6, 22, 18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // 1. Journey / Program Name
                         Text(
-                          isEditing ? 'Update Journey' : 'New Journey',
-                          style: theme.textTheme.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            letterSpacing: -0.5,
+                          isDoctor ? 'Program Name' : 'Journey Name',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 40),
-
-                        // Journey Title Input
-                        Text(
-                          'Journey Name',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 7),
                         TextField(
                           controller: _titleController,
-                          onChanged: (_) => setState(() {}),
-                          maxLength: 25,
-                          autofocus:
-                              !isEditing, // Focus instantly so they find it
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                          maxLength: 50,
+                          textCapitalization: TextCapitalization.sentences,
+                          textInputAction: TextInputAction.next,
+                          style: theme.textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
                           decoration: InputDecoration(
-                            hintText: 'e.g. Mental Health Reset',
-                            hintStyle: TextStyle(
-                              fontWeight: FontWeight.normal,
+                            hintText: isDoctor
+                                ? 'e.g. Post-Op Knee Recovery, Diabetes Care'
+                                : 'e.g. Mental Health Reset, Knee Rehab',
+                            hintStyle: theme.textTheme.bodyMedium?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant
                                   .withValues(alpha: 0.5),
                             ),
                             counterStyle: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant
                                   .withValues(alpha: 0.6),
-                              fontWeight: FontWeight.w500,
-                              letterSpacing: 0.5,
+                              fontSize: 11,
+                            ),
+                            filled: true,
+                            fillColor: fieldFill,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 15,
                             ),
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide(
-                                color: theme.dividerColor.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
+                              borderSide: BorderSide(color: hairline),
                             ),
                             enabledBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
-                              borderSide: BorderSide(
-                                color: theme.dividerColor.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
+                              borderSide: BorderSide(color: hairline),
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(16),
                               borderSide: BorderSide(
-                                color: theme.colorScheme.primary,
-                                width: 1,
+                                color: primary.withValues(alpha: 0.75),
+                                width: 1.4,
                               ),
                             ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 18,
+                          ),
+                        ),
+
+                        const SizedBox(height: 14),
+
+                        // 2. Categories (1-tap starter chips + custom add)
+                        Row(
+                          children: [
+                            Text(
+                              'Categories',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                            filled: true,
-                            fillColor: theme.colorScheme.surface,
-                          ),
+                            const Spacer(),
+                            Text(
+                              _selectedCategories.isEmpty
+                                  ? 'Optional · up to $_kMaxCategories'
+                                  : '${_selectedCategories.length}/$_kMaxCategories selected',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: _selectedCategories.isNotEmpty
+                                    ? primary
+                                    : theme.colorScheme.onSurfaceVariant
+                                          .withValues(alpha: 0.7),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 24),
-
-                        // Category Input
-                        Text(
-                          'Category (Optional)',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        // Selected Tags Chips
-                        if (_selectedCategories.isNotEmpty) ...[
-                          Wrap(
-                            spacing: 8.0,
-                            runSpacing: 8.0,
-                            children: _selectedCategories.map((tag) {
-                              return Chip(
-                                label: Text(
-                                  '#$tag',
-                                  style: TextStyle(
-                                    color: theme.colorScheme.primary.computeLuminance() > 0.25 ? Colors.black : Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                backgroundColor: theme.primaryColor,
-                                deleteIconColor: theme.colorScheme.primary.computeLuminance() > 0.25 ? Colors.black : Colors.white,
-                                onDeleted: () {
-                                  setState(() {
-                                    _selectedCategories.remove(tag);
-                                  });
+                        const SizedBox(height: 9),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            ...starterTags.map((label) {
+                              final slug = _normalizeTag(label);
+                              final selected = _selectedCategories.contains(
+                                slug,
+                              );
+                              final disabled = !selected && atCategoryLimit;
+                              return _CategoryChipPill(
+                                label: label,
+                                selected: selected,
+                                disabled: disabled,
+                                isDark: isDark,
+                                onTap: () => _toggleStarterTag(label),
+                              );
+                            }),
+                            ...customSelected.map((slug) {
+                              return _CategoryChipPill(
+                                label: '#${_formatTagLabel(slug)}',
+                                selected: true,
+                                removable: true,
+                                isDark: isDark,
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(
+                                    () => _selectedCategories.remove(slug),
+                                  );
                                 },
                               );
-                            }).toList(),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        
-                        // Tag Input
-                        if (_selectedCategories.length < 3)
+                            }),
+                          ],
+                        ),
+
+                        if (!atCategoryLimit) ...[
+                          const SizedBox(height: 11),
                           TextField(
                             controller: _categoryController,
                             textCapitalization: TextCapitalization.words,
-                            style: theme.textTheme.bodyLarge,
+                            textInputAction: TextInputAction.done,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                             inputFormatters: [
-                              FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9\s]')),
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[a-zA-Z0-9\s]'),
+                              ),
                             ],
+                            onChanged: _onCategoryChanged,
+                            onSubmitted: _addCategory,
                             decoration: InputDecoration(
-                              hintText: _selectedCategories.isEmpty ? 'Search or add category' : 'Add another category',
-                              hintStyle: TextStyle(
-                                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                              hintText: 'Or type a custom category...',
+                              hintStyle: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.55),
+                                fontSize: 13.5,
                               ),
                               prefixText: '# ',
-                              prefixStyle: TextStyle(
-                                color: theme.primaryColor,
-                                fontWeight: FontWeight.bold,
+                              prefixStyle: theme.textTheme.bodyMedium?.copyWith(
+                                color: primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              filled: true,
+                              fillColor: fieldFill,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
                               ),
                               border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: 0.5)),
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: hairline),
                               ),
                               enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(color: theme.dividerColor.withValues(alpha: 0.5)),
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(color: hairline),
                               ),
                               focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(color: theme.colorScheme.primary, width: 1),
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                  color: primary.withValues(alpha: 0.75),
+                                  width: 1.3,
+                                ),
                               ),
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-                              filled: true,
-                              fillColor: theme.colorScheme.surface,
                               suffixIcon: _isSearchingCategories
                                   ? const Padding(
-                                      padding: EdgeInsets.all(12.0),
+                                      padding: EdgeInsets.all(12),
                                       child: SizedBox(
                                         width: 16,
                                         height: 16,
                                         child: AppLoader.small(),
                                       ),
                                     )
+                                  : _categoryController.text.trim().isNotEmpty
+                                  ? Padding(
+                                      padding: const EdgeInsets.only(right: 6),
+                                      child: TextButton(
+                                        onPressed: () => _addCategory(
+                                          _categoryController.text,
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: primary,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        child: const Text(
+                                          '+ Add',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ),
+                                    )
                                   : null,
                             ),
-                            onChanged: _onCategoryChanged,
-                            onSubmitted: _addCategory,
                           ),
-                          
-                        // Suggestions Dropdown
-                        if (_suggestions.isNotEmpty && _selectedCategories.length < 3)
-                          Container(
-                            margin: const EdgeInsets.only(top: 8),
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: theme.cardColor,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: theme.dividerColor),
-                            ),
-                            child: Column(
-                              children: _suggestions.map((suggestion) {
-                                return Material(
-                                  color: Colors.transparent,
-                                  child: ListTile(
-                                    dense: true,
-                                    title: Text(
-                                      '#$suggestion',
-                                      style: TextStyle(color: theme.colorScheme.onSurface),
+                          if (_suggestions.isNotEmpty)
+                            Container(
+                              margin: const EdgeInsets.only(top: 6),
+                              decoration: BoxDecoration(
+                                color: fieldFill,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: hairline),
+                              ),
+                              child: Column(
+                                children: _suggestions.map((suggestion) {
+                                  return InkWell(
+                                    onTap: () => _addCategory(suggestion),
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                        vertical: 11,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Text(
+                                            '#',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color: primary,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              _formatTagLabel(suggestion),
+                                              style: theme.textTheme.bodyMedium
+                                                  ?.copyWith(
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.add_rounded,
+                                            size: 16,
+                                            color: theme
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    onTap: () {
-                                      _addCategory(suggestion);
-                                    },
-                                  ),
-                                );
-                              }).toList(),
+                                  );
+                                }).toList(),
+                              ),
                             ),
-                          ),
+                        ],
 
+                        const SizedBox(height: 18),
 
-                        const SizedBox(height: 24),
+                        // 3. Visibility Selector (reuses VisibilityPickerSheet)
                         Text(
                           'Visibility',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w500,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 7),
                         Material(
                           color: Colors.transparent,
                           child: InkWell(
                             onTap: () async {
+                              HapticFeedback.selectionClick();
                               FocusScope.of(context).unfocus();
                               final picked = await showVisibilityPickerSheet(
                                 context,
@@ -472,27 +670,33 @@ String _toTitleCase(String text) {
                                 setState(() => _visibility = picked);
                               }
                             },
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: BorderRadius.circular(18),
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 14,
+                                horizontal: 14,
+                                vertical: 13,
                               ),
                               decoration: BoxDecoration(
-                                color: theme.colorScheme.surface,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: theme.dividerColor.withValues(
-                                    alpha: 0.25,
-                                  ),
-                                ),
+                                color: fieldFill,
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(color: hairline),
                               ),
                               child: Row(
                                 children: [
-                                  Icon(
-                                    visibilityIcon(_visibility),
-                                    size: 20,
-                                    color: theme.colorScheme.primary,
+                                  Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: primary.withValues(
+                                        alpha: isDark ? 0.14 : 0.10,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Icon(
+                                      visibilityIcon(_visibility),
+                                      size: 18,
+                                      color: primary,
+                                    ),
                                   ),
                                   const SizedBox(width: 12),
                                   Expanded(
@@ -504,16 +708,18 @@ String _toTitleCase(String text) {
                                           visibilityLabel(_visibility),
                                           style: theme.textTheme.titleSmall
                                               ?.copyWith(
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: FontWeight.w700,
                                               ),
                                         ),
-                                        const SizedBox(height: 2),
+                                        const SizedBox(height: 1),
                                         Text(
                                           visibilitySubtitle(
                                             _visibility,
                                             isJourney: true,
                                             isProMode: isDoctor,
                                           ),
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
                                           style: theme.textTheme.bodySmall
                                               ?.copyWith(
                                                 color: theme
@@ -532,9 +738,10 @@ String _toTitleCase(String text) {
                                       vertical: 5,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: theme.colorScheme.primary
-                                          .withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(12),
+                                      color: primary.withValues(
+                                        alpha: isDark ? 0.14 : 0.10,
+                                      ),
+                                      borderRadius: BorderRadius.circular(100),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -543,16 +750,16 @@ String _toTitleCase(String text) {
                                           'Change',
                                           style: theme.textTheme.labelSmall
                                               ?.copyWith(
-                                                color:
-                                                    theme.colorScheme.primary,
+                                                color: primary,
                                                 fontWeight: FontWeight.w700,
+                                                fontSize: 11.5,
                                               ),
                                         ),
                                         const SizedBox(width: 2),
                                         Icon(
                                           Icons.keyboard_arrow_down_rounded,
-                                          size: 16,
-                                          color: theme.colorScheme.primary,
+                                          size: 15,
+                                          color: primary,
                                         ),
                                       ],
                                     ),
@@ -562,123 +769,137 @@ String _toTitleCase(String text) {
                             ),
                           ),
                         ),
-
-                        const SizedBox(height: 60),
-
-                        // Submit Button
-                        SizedBox(
-                          width: double.infinity,
-                          child: Consumer(
-                            builder: (context, ref, child) {
-                              final canSubmit = !_isSubmitting &&
-                                  _titleController.text.trim().isNotEmpty;
-                              return FilledButton(
-                                onPressed: !canSubmit
-                                    ? null
-                                    : () async {
-                                        if (_titleController.text
-                                            .trim()
-                                            .isEmpty)
-                                          return;
-
-                                        setState(() => _isSubmitting = true);
-                                        try {
-                                          final repo = ref.read(
-                                            journeyRepositoryProvider,
-                                          );
-                                          if (isEditing) {
-                                            await repo.updateJourney(
-                                              widget.initialJourney!.id,
-                                              _titleController.text.trim(),
-                                              _selectedCategories.isEmpty ? ['General'] : _selectedCategories,
-                                              _visibility,
-                                            );
-                                          } else {
-                                            await repo.createJourney(
-                                              _titleController.text.trim(),
-                                              _selectedCategories.isEmpty ? ['General'] : _selectedCategories,
-                                              _visibility,
-                                            );
-                                          }
-                                          ref.invalidate(myJourneysProvider);
-                                          ref.invalidate(
-                                            paginatedJourneyMilestonesProvider,
-                                          );
-                                          ref.invalidate(recommendedMilestonesProvider);
-      ref.invalidate(followingMilestonesProvider);
-                                          ref.invalidate(
-                                            myFloatingMilestonesProvider,
-                                          );
-                                          if (context.mounted) {
-                                            Navigator.of(context).pop();
-                                          }
-                                        } catch (e) {
-                                          setState(() => _isSubmitting = false);
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(
-                                              context,
-                                            ).showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  'Failed to save journey: $e',
-                                                ),
-                                              ),
-                                            );
-                                          }
-                                        }
-                                      },
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: theme.colorScheme.primary,
-                                  foregroundColor: theme.colorScheme.onPrimary,
-                                  disabledBackgroundColor: theme
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: isDark ? 0.12 : 0.10),
-                                  disabledForegroundColor: theme
-                                      .colorScheme
-                                      .onSurface
-                                      .withValues(alpha: 0.36),
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 20,
-                                  ),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(24),
-                                  ),
-                                  elevation: canSubmit ? 8 : 0,
-                                  shadowColor: theme.colorScheme.primary
-                                      .withValues(alpha: 0.35),
-                                ),
-                                child: _isSubmitting
-                                    ? const SizedBox(
-                                        height: 24,
-                                        width: 24,
-                                        child: const AppLoader.small(),
-                                      )
-                                    : Text(
-                                        isEditing
-                                            ? 'Save Changes'
-                                            : 'Create Journey',
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.w800,
-                                          letterSpacing: 0.2,
-                                        ),
-                                      ),
-                              );
-                            },
-                          ),
-                        ),
-                        const SizedBox(height: 40),
                       ],
+                    ),
+                  ),
+                ),
+
+                // ─── Pinned Warm-Gold Gradient Pill CTA ───
+                Container(
+                  padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: hairline)),
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(100),
+                    child: Ink(
+                      height: 52,
+                      decoration: BoxDecoration(
+                        gradient: canSubmit
+                            ? AppTheme.primaryGradient(context)
+                            : null,
+                        color: canSubmit
+                            ? null
+                            : theme.colorScheme.onSurface.withValues(
+                                alpha: isDark ? 0.10 : 0.08,
+                              ),
+                        borderRadius: BorderRadius.circular(100),
+                      ),
+                      child: InkWell(
+                        onTap: canSubmit ? _submit : null,
+                        borderRadius: BorderRadius.circular(100),
+                        child: Center(
+                          child: _isSubmitting
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: AppLoader.small(),
+                                )
+                              : Text(
+                                  ctaLabel,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontSize: 15.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: canSubmit
+                                        ? theme.colorScheme.onPrimary
+                                        : theme.colorScheme.onSurface
+                                              .withValues(alpha: 0.38),
+                                  ),
+                                ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+}
 
+class _CategoryChipPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final bool disabled;
+  final bool removable;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _CategoryChipPill({
+    required this.label,
+    required this.selected,
+    required this.isDark,
+    required this.onTap,
+    this.disabled = false,
+    this.removable = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.11 : 0.08,
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: disabled ? null : onTap,
+        borderRadius: BorderRadius.circular(100),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? primary.withValues(alpha: isDark ? 0.18 : 0.12)
+                : isDark
+                ? theme.scaffoldBackgroundColor.withValues(alpha: 0.6)
+                : theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(
+              color: selected ? primary.withValues(alpha: 0.55) : hairline,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: selected
+                      ? primary
+                      : disabled
+                      ? theme.colorScheme.onSurfaceVariant.withValues(
+                          alpha: 0.35,
+                        )
+                      : theme.colorScheme.onSurface.withValues(alpha: 0.85),
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  fontSize: 12.5,
+                ),
+              ),
+              if (removable) ...[
+                const SizedBox(width: 5),
+                Icon(Icons.close_rounded, size: 14, color: primary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

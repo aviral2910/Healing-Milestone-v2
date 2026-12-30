@@ -119,6 +119,7 @@ class _FullTimelineScreenState extends ConsumerState<FullTimelineScreen> {
         data: (records) {
           final query = _searchQuery.trim().toLowerCase();
           final filteredRecords = records.where((r) {
+            if (r.category == 'standalone_metric') return false;
             if (query.isEmpty) return true;
             final typesString = r.reportTypes.join(' ').toLowerCase();
             return typesString.contains(query);

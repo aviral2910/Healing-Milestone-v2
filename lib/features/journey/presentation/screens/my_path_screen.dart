@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../../../../core/models/user_model.dart';
 import '../../../../core/widgets/shared_headers.dart';
@@ -182,8 +183,14 @@ class MyPathScreen extends ConsumerWidget {
     final journeys = journeysAsync.value ?? const <JourneyModel>[];
     final floatingMilestones =
         floatingMilestonesAsync.value ?? const <JourneyMilestoneModel>[];
+    final bool isInitialPathLoading =
+        (!journeysAsync.hasValue && journeysAsync.isLoading) ||
+        (!floatingMilestonesAsync.hasValue &&
+            floatingMilestonesAsync.isLoading);
     final bool isLoadedBoth =
-        !journeysAsync.isLoading && !floatingMilestonesAsync.isLoading;
+        !isInitialPathLoading &&
+        !journeysAsync.hasError &&
+        !floatingMilestonesAsync.hasError;
     final bool isFirstTimeUser =
         isLoadedBoth && journeys.isEmpty && floatingMilestones.isEmpty;
 
@@ -535,7 +542,14 @@ class MyPathScreen extends ConsumerWidget {
               ),
             ),
 
-            if (isFirstTimeUser)
+            if (isInitialPathLoading)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20.0, 22.0, 20.0, 4.0),
+                  child: _MyPathContentShimmer(isDark: isDark),
+                ),
+              )
+            else if (isFirstTimeUser)
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20.0, 20.0, 20.0, 0),
@@ -546,10 +560,9 @@ class MyPathScreen extends ConsumerWidget {
                     onStartJourney: () => CreateJourneyOverlay.show(context),
                   ),
                 ),
-              ),
-
+              )
             // --- 3. MY JOURNEYS (Daily habit first — right below Tree Strip!) ---
-            if (!isFirstTimeUser) ...[
+            else ...[
               SliverToBoxAdapter(
                 child: _SectionHeader(
                   title: journeysSectionTitle,
@@ -591,10 +604,7 @@ class MyPathScreen extends ConsumerWidget {
                       ),
                     );
                   },
-                  loading: () => const SizedBox(
-                    height: 110,
-                    child: Center(child: AppLoader.small()),
-                  ),
+                  loading: () => _JourneysRowShimmer(isDark: isDark),
                   error: (err, _) => Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Text(
@@ -691,10 +701,7 @@ class MyPathScreen extends ConsumerWidget {
                         },
                       );
                     },
-                    loading: () => const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 20),
-                      child: Center(child: AppLoader.small()),
-                    ),
+                    loading: () => _CheckInCardShimmer(isDark: isDark),
                     error: (err, _) => Text(
                       'Could not load check-ins',
                       style: theme.textTheme.bodySmall?.copyWith(
@@ -3532,6 +3539,263 @@ class _GuideBullet extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Unified calm shimmer skeleton shown while Journeys & Check-Ins load for the
+/// first time — prevents abrupt section disappearing or layout jumps.
+class _MyPathContentShimmer extends StatelessWidget {
+  final bool isDark;
+
+  const _MyPathContentShimmer({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
+    final base = isDark ? Colors.white10 : Colors.black12;
+    final highlight = isDark ? Colors.white24 : Colors.black26;
+
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: hairline),
+      ),
+      child: Shimmer.fromColors(
+        baseColor: base,
+        highlightColor: highlight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 112,
+              height: 11,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              width: 185,
+              height: 18,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _shimmerRowCard(),
+            const SizedBox(height: 10),
+            _shimmerRowCard(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _shimmerRowCard() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 140,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Container(
+                  width: 195,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _JourneysRowShimmer extends StatelessWidget {
+  final bool isDark;
+
+  const _JourneysRowShimmer({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final base = isDark ? Colors.white10 : Colors.black12;
+    final highlight = isDark ? Colors.white24 : Colors.black26;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
+
+    return SizedBox(
+      height: 168,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        itemCount: 2,
+        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        itemBuilder: (_, __) => Container(
+          width: 154,
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: hairline),
+          ),
+          child: Shimmer.fromColors(
+            baseColor: base,
+            highlightColor: highlight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  width: 108,
+                  height: 13,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: 72,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  width: 90,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CheckInCardShimmer extends StatelessWidget {
+  final bool isDark;
+
+  const _CheckInCardShimmer({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final base = isDark ? Colors.white10 : Colors.black12;
+    final highlight = isDark ? Colors.white24 : Colors.black26;
+    final hairline = theme.colorScheme.onSurface.withValues(
+      alpha: isDark ? 0.09 : 0.07,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: hairline),
+      ),
+      child: Shimmer.fromColors(
+        baseColor: base,
+        highlightColor: highlight,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Container(
+                  width: 82,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(100),
+                  ),
+                ),
+                Container(
+                  width: 48,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              height: 13,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Container(
+              width: 210,
+              height: 13,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

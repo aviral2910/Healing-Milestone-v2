@@ -16,9 +16,11 @@ final userJourneysProvider = FutureProvider.autoDispose.family<List<JourneyModel
   return repository.getUserJourneys(userId);
 });
 
-final myJourneysProvider = FutureProvider.autoDispose<List<JourneyModel>>((ref) async {
-  final auth = ref.watch(authProvider).value;
-  if (auth?.status != AuthStatus.authenticated) return [];
+final myJourneysProvider = FutureProvider<List<JourneyModel>>((ref) async {
+  final (status, _) = ref.watch(
+    authProvider.select((s) => (s.value?.status, s.value?.userModel?.userId)),
+  );
+  if (status != AuthStatus.authenticated) return [];
   final repository = ref.watch(journeyRepositoryProvider);
   return repository.getJourneys();
 });
@@ -26,8 +28,10 @@ final myJourneysProvider = FutureProvider.autoDispose<List<JourneyModel>>((ref) 
 class MyFloatingMilestonesNotifier extends AsyncNotifier<List<JourneyMilestoneModel>> {
   @override
   Future<List<JourneyMilestoneModel>> build() async {
-    final auth = ref.watch(authProvider).value;
-    if (auth?.status != AuthStatus.authenticated) return [];
+    final (status, _) = ref.watch(
+      authProvider.select((s) => (s.value?.status, s.value?.userModel?.userId)),
+    );
+    if (status != AuthStatus.authenticated) return [];
     final repository = ref.watch(journeyRepositoryProvider);
     return repository.getMilestones(isFloating: true, limit: 10);
   }
@@ -44,7 +48,7 @@ class MyFloatingMilestonesNotifier extends AsyncNotifier<List<JourneyMilestoneMo
   }
 }
 
-final myFloatingMilestonesProvider = AsyncNotifierProvider.autoDispose<MyFloatingMilestonesNotifier, List<JourneyMilestoneModel>>(() {
+final myFloatingMilestonesProvider = AsyncNotifierProvider<MyFloatingMilestonesNotifier, List<JourneyMilestoneModel>>(() {
   return MyFloatingMilestonesNotifier();
 });
 
