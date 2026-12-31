@@ -50,9 +50,12 @@ class _TogetherFeedScreenState extends ConsumerState<TogetherFeedScreen>
       alpha: isDark ? 0.09 : 0.07,
     );
 
-    final authState = ref.watch(authProvider).value;
-    final hasAuthError = ref.watch(authProvider).hasError;
-    final isAuthenticated = authState?.status == AuthStatus.authenticated;
+    final isAuthenticated = ref.watch(
+      authProvider.select((s) => s.value?.status == AuthStatus.authenticated),
+    );
+    final hasAuthError = ref.watch(
+      authProvider.select((s) => s.hasError),
+    );
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,

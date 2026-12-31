@@ -74,9 +74,12 @@ class _InspireScreenState extends ConsumerState<InspireScreen>
     final hairline = theme.colorScheme.onSurface.withValues(
       alpha: isDark ? 0.09 : 0.07,
     );
-    final authState = ref.watch(authProvider).value;
-    final hasAuthError = ref.watch(authProvider).hasError;
-    final isAuthenticated = authState?.status == AuthStatus.authenticated;
+    final isAuthenticated = ref.watch(
+      authProvider.select((s) => s.value?.status == AuthStatus.authenticated),
+    );
+    final hasAuthError = ref.watch(
+      authProvider.select((s) => s.hasError),
+    );
     final hasDrafts = isAuthenticated &&
         ref.watch(draftsProvider.select((drafts) => drafts.isNotEmpty));
 

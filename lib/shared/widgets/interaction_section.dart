@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/core/models/story_model.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/features/auth/data/auth_provider.dart';
-import 'package:healing_milestones/features/auth/data/repository_providers.dart';
 import 'package:healing_milestones/features/posts/data/story_providers.dart';
 import 'package:healing_milestones/shared/widgets/qr_share_preview.dart';
 
@@ -73,13 +72,47 @@ class InteractionSection extends HookConsumerWidget {
     final initialIsBookmarked =
         user?.bookmarkedStories.contains(story.storyId) ?? false;
     final optimisticIsBookmarked = useState<bool>(initialIsBookmarked);
+    final isTogglingBookmark = useRef<bool>(false);
 
     useEffect(() {
       optimisticIsBookmarked.value = initialIsBookmarked;
       return null;
-    }, [initialIsBookmarked]);
+    }, [story.storyId, initialIsBookmarked]);
 
     final isBookmarked = optimisticIsBookmarked.value;
+
+    Future<void> handleToggleBookmark() async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      if (user == null) {
+        context.push(AppRoutes.login);
+        return;
+      }
+      if (isTogglingBookmark.value) return;
+
+      final previousValue = optimisticIsBookmarked.value;
+      isTogglingBookmark.value = true;
+      optimisticIsBookmarked.value = !previousValue;
+
+      try {
+        await ref.read(authProvider.notifier).toggleBookmark(story.storyId);
+        if (!context.mounted) return;
+        ref.invalidate(bookmarkedStoriesProvider(user.userId));
+      } catch (_) {
+        if (context.mounted) {
+          optimisticIsBookmarked.value = previousValue;
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Could not update bookmark. Please try again.'),
+                duration: Duration(seconds: 2),
+              ),
+            );
+        }
+      } finally {
+        isTogglingBookmark.value = false;
+      }
+    }
 
     // Vertical Layout (TikTok / Reels style)
     if (isVertical) {
@@ -246,34 +279,7 @@ class InteractionSection extends HookConsumerWidget {
             label: 'Save',
             labelColor: isBookmarked ? theme.colorScheme.primary : Colors.white,
             showLabel: showLabels,
-            onTap: () async {
-              FocusManager.instance.primaryFocus?.unfocus();
-              if (user == null) {
-                context.push(AppRoutes.login);
-                return;
-              }
-
-              optimisticIsBookmarked.value = !isBookmarked;
-              final updatedBookmarks = List<String>.from(
-                user.bookmarkedStories,
-              );
-              if (!isBookmarked) {
-                updatedBookmarks.add(story.storyId);
-              } else {
-                updatedBookmarks.remove(story.storyId);
-              }
-              final updatedUser = user.copyWith(
-                bookmarkedStories: updatedBookmarks,
-              );
-              await ref.read(authProvider.notifier).updateProfile(updatedUser);
-              await ref
-                  .read(userRepositoryProvider)
-                  .toggleBookmark(user.userId, story.storyId);
-
-              if (!context.mounted) return;
-              ref.invalidate(userStreamProvider(user.userId));
-              ref.invalidate(bookmarkedStoriesProvider(user.userId));
-            },
+            onTap: handleToggleBookmark,
           ),
         ],
       );
@@ -513,34 +519,7 @@ class InteractionSection extends HookConsumerWidget {
                         ? primary
                         : theme.colorScheme.onSurfaceVariant,
                   ),
-                  onPressed: () async {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    if (user == null) {
-                      context.push(AppRoutes.login);
-                      return;
-                    }
-                    optimisticIsBookmarked.value = !isBookmarked;
-                    final updatedBookmarks = List<String>.from(
-                      user.bookmarkedStories,
-                    );
-                    if (!isBookmarked) {
-                      updatedBookmarks.add(story.storyId);
-                    } else {
-                      updatedBookmarks.remove(story.storyId);
-                    }
-                    final updatedUser = user.copyWith(
-                      bookmarkedStories: updatedBookmarks,
-                    );
-                    await ref
-                        .read(authProvider.notifier)
-                        .updateProfile(updatedUser);
-                    await ref
-                        .read(userRepositoryProvider)
-                        .toggleBookmark(user.userId, story.storyId);
-                    if (!context.mounted) return;
-                    ref.invalidate(userStreamProvider(user.userId));
-                    ref.invalidate(bookmarkedStoriesProvider(user.userId));
-                  },
+                  onPressed: handleToggleBookmark,
                 ),
               ],
             ),
@@ -850,41 +829,7 @@ class InteractionSection extends HookConsumerWidget {
                     ? theme.colorScheme.primary
                     : theme.textTheme.bodySmall?.color,
                 showLabel: showLabels,
-                onTap: () async {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  if (user == null) {
-                    context.push(AppRoutes.login);
-                    return;
-                  }
-
-                  // Optimistic update
-                  optimisticIsBookmarked.value = !isBookmarked;
-
-                  final updatedBookmarks = List<String>.from(
-                    user.bookmarkedStories,
-                  );
-                  if (!isBookmarked) {
-                    updatedBookmarks.add(story.storyId);
-                  } else {
-                    updatedBookmarks.remove(story.storyId);
-                  }
-                  final updatedUser = user.copyWith(
-                    bookmarkedStories: updatedBookmarks,
-                  );
-                  await ref
-                      .read(authProvider.notifier)
-                      .updateProfile(updatedUser);
-
-                  await ref
-                      .read(userRepositoryProvider)
-                      .toggleBookmark(user.userId, story.storyId);
-
-                  if (!context.mounted) return;
-
-                  // Force refresh user data
-                  ref.invalidate(userStreamProvider(user.userId));
-                  ref.invalidate(bookmarkedStoriesProvider(user.userId));
-                },
+                onTap: handleToggleBookmark,
               ),
             ],
           ),

@@ -88,9 +88,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final authState = ref.watch(authProvider).value;
-    final hasAuthError = ref.watch(authProvider).hasError;
-    final isAuthenticated = authState?.status == AuthStatus.authenticated;
+    final isAuthenticated = ref.watch(
+      authProvider.select((s) => s.value?.status == AuthStatus.authenticated),
+    );
+    final hasAuthError = ref.watch(
+      authProvider.select((s) => s.hasError),
+    );
+    final currentUserId = ref.watch(
+      authProvider.select(
+        (s) => s.value?.userModel?.userId ?? s.value?.authUser?.uid,
+      ),
+    );
     final currentIndex = ref.watch(homeTabProvider);
     
     // Sync tab controller if the provider changes from outside
@@ -238,7 +246,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       builder: (context, ref, _) {
                         int unreadTotal = 0;
                         if (isAuthenticated) {
-                          final uid = authState?.userModel?.userId;
+                          final uid = currentUserId;
                           if (uid != null) {
                             final active =
                                 ref.watch(activeChatsProvider).value ??

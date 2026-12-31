@@ -154,8 +154,10 @@ class ApiUserRepository implements UserRepository {
   Future<void> toggleBookmark(String userId, String storyId) async {
     try {
       await _dio.post('/api/stories/$storyId/bookmarks');
+      clearUserCache(userId);
     } catch (e) {
       print('Error bookmarking story: $e');
+      rethrow;
     }
   }
 

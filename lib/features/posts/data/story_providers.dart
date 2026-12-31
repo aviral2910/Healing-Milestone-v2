@@ -117,9 +117,16 @@ class PaginatedStoriesNotifier extends AsyncNotifier<List<StoryModel>> {
     hasMore = true;
     isLoadingMore = false;
     
-    // Don't call /following for unauthenticated users
-    final auth = ref.watch(authProvider).value;
-    if (auth?.status != AuthStatus.authenticated) {
+    // Only rebuild when authentication status or signed-in UID changes,
+    // not when userModel fields (e.g. bookmarks, gratitude score) mutate.
+    final signedInUid = ref.watch(
+      authProvider.select(
+        (s) => s.value?.status == AuthStatus.authenticated
+            ? s.value?.authUser?.uid
+            : null,
+      ),
+    );
+    if (signedInUid == null) {
       hasMore = false;
       return [];
     }

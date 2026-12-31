@@ -121,8 +121,14 @@ class FollowingMilestonesNotifier extends AsyncNotifier<OffsetPaginatedState<Jou
 
   @override
   Future<OffsetPaginatedState<JourneyMilestoneModel>> build() async {
-    final auth = ref.watch(authProvider).value;
-    if (auth?.status != AuthStatus.authenticated) return OffsetPaginatedState(items: []);
+    final signedInUid = ref.watch(
+      authProvider.select(
+        (s) => s.value?.status == AuthStatus.authenticated
+            ? s.value?.authUser?.uid
+            : null,
+      ),
+    );
+    if (signedInUid == null) return OffsetPaginatedState(items: []);
     
     final items = await ref.watch(journeyRepositoryProvider).getFollowingMilestones(limit: _limit);
     return OffsetPaginatedState(
@@ -189,8 +195,14 @@ final recommendedJourneysProvider = FutureProvider.autoDispose<List<JourneyModel
 });
 
 final followingJourneysProvider = FutureProvider.autoDispose<List<JourneyModel>>((ref) async {
-  final auth = ref.watch(authProvider).value;
-  if (auth?.status != AuthStatus.authenticated) return [];
+  final signedInUid = ref.watch(
+    authProvider.select(
+      (s) => s.value?.status == AuthStatus.authenticated
+          ? s.value?.authUser?.uid
+          : null,
+    ),
+  );
+  if (signedInUid == null) return [];
   final repository = ref.watch(journeyRepositoryProvider);
   return repository.getFollowingJourneys();
 });

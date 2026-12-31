@@ -409,6 +409,63 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
     return result;
   }
 
+  final Set<String> _inFlightBookmarks = {};
+
+  Future<void> toggleBookmark(String storyId) async {
+    if (_inFlightBookmarks.contains(storyId)) return;
+    final currentState = state.value;
+    final baseUser = _inFlightBookmarks.isEmpty
+        ? (ref.read(currentUserProvider) ?? currentState?.userModel)
+        : (currentState?.userModel ?? ref.read(currentUserProvider));
+    if (baseUser == null || currentState == null) return;
+
+    _inFlightBookmarks.add(storyId);
+    final updatedBookmarks = List<String>.from(baseUser.bookmarkedStories);
+    final wasBookmarked = updatedBookmarks.contains(storyId);
+    if (wasBookmarked) {
+      updatedBookmarks.remove(storyId);
+    } else {
+      updatedBookmarks.add(storyId);
+    }
+    final updatedUser = baseUser.copyWith(bookmarkedStories: updatedBookmarks);
+
+    state = AsyncData(currentState.copyWith(userModel: updatedUser));
+
+    try {
+      await _userRepository.toggleBookmark(baseUser.userId, storyId);
+      _userRepository.clearUserCache(baseUser.userId);
+      final latestUser = state.value?.userModel ?? updatedUser;
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'cached_user_model_${baseUser.userId}',
+          jsonEncode(latestUser.toMap()),
+        );
+      } catch (_) {}
+      ref.invalidate(userStreamProvider(baseUser.userId));
+    } catch (e) {
+      // Revert only this story's bookmark bit so concurrent toggles stay intact
+      final latestState = state.value;
+      final latestUser = latestState?.userModel;
+      if (latestState != null && latestUser != null) {
+        final rolledBack = List<String>.from(latestUser.bookmarkedStories);
+        if (wasBookmarked) {
+          if (!rolledBack.contains(storyId)) rolledBack.add(storyId);
+        } else {
+          rolledBack.remove(storyId);
+        }
+        state = AsyncData(
+          latestState.copyWith(
+            userModel: latestUser.copyWith(bookmarkedStories: rolledBack),
+          ),
+        );
+      }
+      rethrow;
+    } finally {
+      _inFlightBookmarks.remove(storyId);
+    }
+  }
+
   Future<void> toggleFollow(String targetUserId) async {
     final currentState = state.value;
     final userModel = currentState?.userModel;
