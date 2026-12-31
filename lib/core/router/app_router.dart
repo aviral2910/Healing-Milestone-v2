@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../features/medical_vault/presentation/screens/medical_vault_screen.dart';
 import '../../features/medical_vault/presentation/screens/mix_view_share_screen.dart';
+import '../../features/medical_vault/presentation/screens/vault_access_screen.dart';
+import '../../features/notifications/presentation/screens/notifications_screen.dart';
 
 import 'package:go_router/go_router.dart';
 import '../../features/health_snapshot/presentation/screens/create_snapshot_wizard_screen.dart';
@@ -31,6 +33,7 @@ import '../../features/milestone/presentation/screens/report_screen.dart';
 import '../../features/profile/presentation/screens/drafts_screen.dart';
 import '../../features/profile/presentation/screens/admin_submissions_screen.dart';
 import '../../features/profile/presentation/screens/admin_submission_detail_screen.dart';
+import '../../features/chat/presentation/screens/chat_room_screen.dart';
 import '../../features/chat/presentation/screens/inbox_screen.dart';
 import '../../features/auth/presentation/screens/login_screen.dart';
 import '../../features/auth/presentation/screens/role_selection_screen.dart';
@@ -251,6 +254,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const MedicalVaultScreen(),
       ),
       GoRoute(
+        path: AppRoutes.vaultAccess,
+        builder: (context, state) => const VaultAccessScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.notifications,
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
         path: '/medical-vault/share/:viewId',
         builder: (context, state) => MixViewShareScreen(viewId: state.pathParameters['viewId']!),
       ),
@@ -377,13 +388,6 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
-        path: AppRoutes.refund,
-        builder: (context, state) => const LegalWebViewScreen(
-          title: 'Refund & Shipping Policy',
-          url: 'https://healingmilestones.in/refund',
-        ),
-      ),
-      GoRoute(
         path: AppRoutes.contact,
         builder: (context, state) => const LegalWebViewScreen(
           title: 'Contact Us',
@@ -489,6 +493,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.supportChat,
         builder: (context, state) => const InboxScreen(),
+      ),
+      GoRoute(
+        path: AppRoutes.chatRoomPath,
+        builder: (context, state) {
+          final roomId = Uri.decodeComponent(
+            state.pathParameters['roomId'] ?? '',
+          );
+          final roomType = state.uri.queryParameters['type'] ?? 'peer';
+          return ChatRoomScreen(roomId: roomId, roomType: roomType);
+        },
       ),
       GoRoute(
         path: '/connect',

@@ -481,6 +481,9 @@ class MyPathScreen extends ConsumerWidget {
                 child: _SectionHeader(
                   title: journeysSectionTitle,
                   count: journeys.isNotEmpty ? journeys.length : null,
+                  completedCount: journeys
+                      .where((j) => j.status == JourneyStatus.completed)
+                      .length,
                   onAdd: () => CreateJourneyOverlay.show(context),
                 ),
               ),
@@ -730,9 +733,12 @@ class MyPathScreen extends ConsumerWidget {
     required JourneyModel journey,
   }) {
     final primary = theme.colorScheme.primary;
+    final bool isCompleted = journey.status == JourneyStatus.completed;
     final surface = theme.colorScheme.surface;
     final topTint = Color.alphaBlend(
-      primary.withValues(alpha: isDark ? 0.06 : 0.035),
+      primary.withValues(
+        alpha: isCompleted ? (isDark ? 0.10 : 0.06) : (isDark ? 0.05 : 0.03),
+      ),
       surface,
     );
     final hairline = theme.colorScheme.onSurface.withValues(
@@ -742,7 +748,6 @@ class MyPathScreen extends ConsumerWidget {
     final String? primaryCategory = journey.categories.isNotEmpty
         ? journey.categories.first.trim()
         : null;
-    final bool isCompleted = journey.status == JourneyStatus.completed;
 
     return GestureDetector(
       onTap: () {
@@ -759,17 +764,20 @@ class MyPathScreen extends ConsumerWidget {
         );
       },
       child: Container(
-        width: 154,
-        padding: const EdgeInsets.fromLTRB(15, 14, 12, 14),
+        width: 158,
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
             colors: [topTint, surface],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: primary.withValues(alpha: isDark ? 0.20 : 0.15),
+            color: primary.withValues(
+              alpha: isCompleted
+                  ? (isDark ? 0.36 : 0.28)
+                  : (isDark ? 0.18 : 0.14),
+            ),
             width: 1,
           ),
           boxShadow: [
@@ -781,158 +789,273 @@ class MyPathScreen extends ConsumerWidget {
               ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Top row: subtle thematic icon + flush overflow menu
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: isDark ? 0.13 : 0.09),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(_journeyIcon(journey), color: primary, size: 18),
-                ),
-                Theme(
-                  data: Theme.of(context).copyWith(
-                    splashColor: Colors.transparent,
-                    highlightColor: Colors.transparent,
-                  ),
-                  child: PopupMenuButton<String>(
-                    padding: EdgeInsets.zero,
-                    tooltip: 'Journey options',
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 6, top: 4, bottom: 4),
-                      child: Icon(
-                        Icons.more_vert_rounded,
-                        size: 18,
-                        color: theme.colorScheme.onSurfaceVariant.withValues(
-                          alpha: 0.75,
-                        ),
-                      ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(19),
+          child: Stack(
+            children: [
+              // Whisper-subtle keepsake watermark in bottom-right for completed journeys
+              if (isCompleted)
+                Positioned(
+                  right: -14,
+                  bottom: -14,
+                  child: IgnorePointer(
+                    child: Icon(
+                      Icons.verified_outlined,
+                      size: 74,
+                      color: primary.withValues(alpha: isDark ? 0.065 : 0.055),
                     ),
-                    onSelected: (value) async {
-                      if (value == 'edit') {
-                        CreateJourneyOverlay.show(context, journey: journey);
-                      } else if (value == 'delete') {
-                        final confirm = await showDialog<bool>(
-                          context: context,
-                          builder: (context) => AlertDialog(
-                            title: const Text('Delete Journey'),
-                            content: const Text(
-                              'Are you sure you want to delete this journey and all its check-ins?',
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () =>
-                                    Navigator.pop(context, false),
-                                child: const Text('Cancel'),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(15, 14, 12, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Clean 2-element top row: thematic icon (+ seal dot when completed) & menu
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: primary.withValues(
+                                  alpha: isCompleted
+                                      ? (isDark ? 0.16 : 0.12)
+                                      : (isDark ? 0.12 : 0.08),
+                                ),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: const Text(
+                              child: Icon(
+                                _journeyIcon(journey),
+                                color: primary,
+                                size: 18,
+                              ),
+                            ),
+                            if (isCompleted)
+                              Positioned(
+                                right: -4,
+                                bottom: -4,
+                                child: Container(
+                                  width: 16,
+                                  height: 16,
+                                  decoration: BoxDecoration(
+                                    color: primary,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: topTint,
+                                      width: 1.8,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.check_rounded,
+                                    size: 10,
+                                    color: theme.colorScheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        Theme(
+                          data: Theme.of(context).copyWith(
+                            splashColor: Colors.transparent,
+                            highlightColor: Colors.transparent,
+                          ),
+                          child: PopupMenuButton<String>(
+                            padding: EdgeInsets.zero,
+                            tooltip: 'Journey options',
+                            child: Padding(
+                              padding: const EdgeInsets.only(
+                                left: 6,
+                                top: 4,
+                                bottom: 4,
+                              ),
+                              child: Icon(
+                                Icons.more_vert_rounded,
+                                size: 18,
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.72),
+                              ),
+                            ),
+                            onSelected: (value) async {
+                              if (value == 'edit') {
+                                CreateJourneyOverlay.show(
+                                  context,
+                                  journey: journey,
+                                );
+                              } else if (value == 'delete') {
+                                final confirm = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('Delete Journey'),
+                                    content: const Text(
+                                      'Are you sure you want to delete this journey and all its check-ins?',
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('Cancel'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text(
+                                          'Delete',
+                                          style: TextStyle(color: Colors.red),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+
+                                if (confirm == true) {
+                                  try {
+                                    await ref
+                                        .read(journeyRepositoryProvider)
+                                        .deleteJourney(journey.id);
+                                    ref.invalidate(myJourneysProvider);
+                                    ref.invalidate(
+                                      myFloatingMilestonesProvider,
+                                    );
+                                    ref.invalidate(
+                                      recommendedMilestonesProvider,
+                                    );
+                                    ref.invalidate(
+                                      followingMilestonesProvider,
+                                    );
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Failed to delete journey: $e',
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(value: 'edit', child: Text('Edit')),
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text(
                                   'Delete',
                                   style: TextStyle(color: Colors.red),
                                 ),
                               ),
                             ],
                           ),
-                        );
-
-                        if (confirm == true) {
-                          try {
-                            await ref
-                                .read(journeyRepositoryProvider)
-                                .deleteJourney(journey.id);
-                            ref.invalidate(myJourneysProvider);
-                            ref.invalidate(myFloatingMilestonesProvider);
-                            ref.invalidate(recommendedMilestonesProvider);
-                            ref.invalidate(followingMilestonesProvider);
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Failed to delete journey: $e',
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        }
-                      }
-                    },
-                    itemBuilder: (context) => const [
-                      PopupMenuItem(value: 'edit', child: Text('Edit')),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: Text(
-                          'Delete',
-                          style: TextStyle(color: Colors.red),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            // Editorial Title
-            Expanded(
-              child: Text(
-                journey.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.25,
-                  height: 1.25,
-                  color: theme.colorScheme.onSurface,
-                ),
-              ),
-            ),
-
-            // Subtle hairline footer divider + metadata
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Divider(height: 14, thickness: 0.75, color: hairline),
-                Row(
-                  children: [
-                    Icon(
-                      isCompleted
-                          ? Icons.check_circle_outline_rounded
-                          : _visibilityIcon(journey.visibility),
-                      size: 12,
-                      color: primary.withValues(alpha: 0.8),
+                      ],
                     ),
-                    const SizedBox(width: 5),
+
+                    const SizedBox(height: 12),
+
+                    // Editorial Title
                     Expanded(
                       child: Text(
-                        primaryCategory != null && primaryCategory.isNotEmpty
-                            ? primaryCategory
-                            : _visibilityLabel(journey.visibility),
-                        maxLines: 1,
+                        journey.title,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w500,
-                          fontSize: 11,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.25,
+                          height: 1.25,
+                          color: theme.colorScheme.onSurface,
                         ),
                       ),
+                    ),
+
+                    // Clean hairline footer divider + calm status/metadata
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Divider(height: 14, thickness: 0.75, color: hairline),
+                        if (isCompleted)
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.verified_rounded,
+                                size: 12.5,
+                                color: primary,
+                              ),
+                              const SizedBox(width: 4.5),
+                              Text(
+                                'Completed',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: primary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              if (primaryCategory != null &&
+                                  primaryCategory.isNotEmpty) ...[
+                                Text(
+                                  ' · ',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.6),
+                                    fontSize: 11,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Text(
+                                    primaryCategory,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                      fontWeight: FontWeight.w500,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          )
+                        else
+                          Row(
+                            children: [
+                              Icon(
+                                _visibilityIcon(journey.visibility),
+                                size: 12,
+                                color: primary.withValues(alpha: 0.8),
+                              ),
+                              const SizedBox(width: 5),
+                              Expanded(
+                                child: Text(
+                                  primaryCategory != null &&
+                                          primaryCategory.isNotEmpty
+                                      ? primaryCategory
+                                      : _visibilityLabel(journey.visibility),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
                     ),
                   ],
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2362,9 +2485,15 @@ class _CompactEmptyCheckInBanner extends StatelessWidget {
 class _SectionHeader extends StatelessWidget {
   final String title;
   final int? count;
+  final int completedCount;
   final VoidCallback? onAdd;
 
-  const _SectionHeader({required this.title, this.count, this.onAdd});
+  const _SectionHeader({
+    required this.title,
+    this.count,
+    this.completedCount = 0,
+    this.onAdd,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2378,34 +2507,51 @@ class _SectionHeader extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                title,
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              if (count != null) ...[
-                const SizedBox(width: 7),
-                Text(
-                  '$count',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant.withValues(
-                      alpha: 0.65,
+          Flexible(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.3,
                     ),
-                    fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (count != null) ...[
+                  const SizedBox(width: 7),
+                  Text(
+                    '$count',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(
+                        alpha: 0.65,
+                      ),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+                if (completedCount > 0) ...[
+                  const SizedBox(width: 6),
+                  Text(
+                    '·  $completedCount completed',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: primary.withValues(alpha: isDark ? 0.92 : 0.88),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
-          if (onAdd != null)
+          if (onAdd != null) ...[
+            const SizedBox(width: 8),
             Material(
               color: Colors.transparent,
               child: InkWell(
@@ -2422,6 +2568,7 @@ class _SectionHeader extends StatelessWidget {
                 ),
               ),
             ),
+          ],
         ],
       ),
     );
@@ -2631,15 +2778,21 @@ class _GratitudeTreeHeroState extends ConsumerState<_GratitudeTreeHero>
 
     setState(() => _isSyncingWater = true);
     try {
-      await ref.read(authProvider.notifier).waterGratitudeTree();
+      final result = await ref.read(authProvider.notifier).waterGratitudeTree();
+      if (result == null) {
+        throw StateError('Empty response from water-tree');
+      }
       ref.invalidate(treeHistoryProvider);
       if (mounted) {
+        final awarded = (result['pointsAwarded'] as num?)?.toInt() ?? 5;
         setState(() => _rewardTrigger++);
         ref.read(treeWaterTriggerProvider.notifier).trigger();
         _showWhisper(
           wasDry
               ? 'Your tree is coming back to life.'
-              : 'Nourished — +5 gratitude rooted today.',
+              : awarded > 0
+              ? 'Nourished — +$awarded gratitude rooted today.'
+              : 'Watered — your tree is refreshed today.',
           accent: true,
           duration: const Duration(milliseconds: 3600),
         );
@@ -2866,7 +3019,7 @@ class _GratitudeTreeHeroState extends ConsumerState<_GratitudeTreeHero>
 /// Tactile press-and-hold "Pour" pill button beneath the Gratitude Tree.
 /// Sweeps with a luminous sky-blue liquid wave as you hold and releases a dew shimmer
 /// if tapped after today's watering is complete.
-class _HoldToWaterButton extends StatelessWidget {
+class _HoldToWaterButton extends StatefulWidget {
   final TreeHydration hydration;
   final bool needsWater;
   final bool isSyncing;
@@ -2886,6 +3039,30 @@ class _HoldToWaterButton extends StatelessWidget {
   });
 
   @override
+  State<_HoldToWaterButton> createState() => _HoldToWaterButtonState();
+}
+
+class _HoldToWaterButtonState extends State<_HoldToWaterButton> {
+  int? _activePointer;
+  Offset? _downPosition;
+
+  @override
+  void didUpdateWidget(covariant _HoldToWaterButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.needsWater || widget.isSyncing) {
+      _activePointer = null;
+      _downPosition = null;
+    }
+  }
+
+  void _releasePointer() {
+    if (_activePointer == null) return;
+    _activePointer = null;
+    _downPosition = null;
+    widget.onHoldEnd();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -2896,11 +3073,11 @@ class _HoldToWaterButton extends StatelessWidget {
         ? const Color(0xFF4ADE80)
         : const Color(0xFF16A34A);
 
-    if (!needsWater && !isSyncing) {
+    if (!widget.needsWater && !widget.isSyncing) {
       return Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onWateredTodayTap,
+          onTap: widget.onWateredTodayTap,
           borderRadius: BorderRadius.circular(100),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
@@ -2930,19 +3107,19 @@ class _HoldToWaterButton extends StatelessWidget {
       );
     }
 
-    final isDry = hydration == TreeHydration.dry;
+    final isDry = widget.hydration == TreeHydration.dry;
     final idleLabel = isDry ? 'Hold to Revive' : 'Hold to Water';
 
     return AnimatedBuilder(
-      animation: pourProgress,
+      animation: widget.pourProgress,
       builder: (context, _) {
-        final p = pourProgress.value.clamp(0.0, 1.0);
+        final p = widget.pourProgress.value.clamp(0.0, 1.0);
         final bool isPouring = p > 0.02;
         final bool isGathering = isPouring && p < 0.36;
-        final Color fgColor = (p > 0.42 || isSyncing)
+        final Color fgColor = (p > 0.42 || widget.isSyncing)
             ? Colors.white
             : waterBlue;
-        final String label = isSyncing
+        final String label = widget.isSyncing
             ? 'Nourishing…'
             : isGathering
             ? 'Gathering…'
@@ -2953,11 +3130,36 @@ class _HoldToWaterButton extends StatelessWidget {
             ? Icons.cloud_rounded
             : Icons.water_drop_rounded;
 
-        return GestureDetector(
+        return Listener(
           behavior: HitTestBehavior.opaque,
-          onTapDown: isSyncing ? null : (_) => onHoldStart(),
-          onTapUp: isSyncing ? null : (_) => onHoldEnd(),
-          onTapCancel: isSyncing ? null : onHoldEnd,
+          onPointerDown: widget.isSyncing
+              ? null
+              : (event) {
+                  if (_activePointer != null) return;
+                  _activePointer = event.pointer;
+                  _downPosition = event.position;
+                  widget.onHoldStart();
+                },
+          onPointerMove: (event) {
+            if (event.pointer != _activePointer || _downPosition == null) {
+              return;
+            }
+            // Allow comfortable thumb jitter while holding without cancelling;
+            // only cancel if user clearly drags away (>44px) to scroll.
+            if ((event.position - _downPosition!).distance > 44.0) {
+              _releasePointer();
+            }
+          },
+          onPointerUp: (event) {
+            if (event.pointer == _activePointer) {
+              _releasePointer();
+            }
+          },
+          onPointerCancel: (event) {
+            if (event.pointer == _activePointer) {
+              _releasePointer();
+            }
+          },
           child: AnimatedScale(
             scale: isPouring ? 0.965 : 1.0,
             duration: const Duration(milliseconds: 140),
@@ -2998,12 +3200,12 @@ class _HoldToWaterButton extends StatelessWidget {
                       ),
                     ),
                     // Sweeping luminous liquid fill
-                    if (p > 0.0 || isSyncing)
+                    if (p > 0.0 || widget.isSyncing)
                       Positioned.fill(
                         child: Align(
                           alignment: Alignment.centerLeft,
                           child: FractionallySizedBox(
-                            widthFactor: isSyncing ? 1.0 : p,
+                            widthFactor: widget.isSyncing ? 1.0 : p,
                             heightFactor: 1.0,
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -3069,7 +3271,7 @@ class _HoldToWaterButton extends StatelessWidget {
                           Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              if (isSyncing)
+                              if (widget.isSyncing)
                                 const SizedBox(
                                   width: 14,
                                   height: 14,

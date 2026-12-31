@@ -15,6 +15,7 @@ import '../../data/models/medical_vault_models.dart';
 import '../../data/repositories/medical_vault_repository.dart';
 import '../providers/medical_vault_providers.dart';
 import '../providers/trends_provider.dart';
+import '../providers/vault_access_provider.dart';
 import '../widgets/report_timeline_node.dart';
 import 'metric_detail_screen.dart';
 
@@ -382,14 +383,18 @@ class _TrendsTabState extends ConsumerState<TrendsTab> {
 
   Future<void> _loadPinned() async {
     final prefs = await SharedPreferences.getInstance();
+    final key = pinnedMetricsPrefsKey(
+      ref.read(activeVaultContextProvider)?.ownerUserId,
+    );
     if (!mounted) return;
     setState(() {
-      _pinnedMetrics = prefs.getStringList('pinned_metrics') ?? [];
+      _pinnedMetrics = prefs.getStringList(key) ?? [];
     });
   }
 
   Future<void> _refreshAll() async {
     await _loadPinned();
+    ref.invalidate(vaultAccessSummaryProvider);
     ref.invalidate(biomarkerTrendsProvider);
     ref.invalidate(medicalRecordsProvider);
     ref.invalidate(labAiQuotaProvider);
@@ -593,6 +598,9 @@ class _TrendsTabState extends ConsumerState<TrendsTab> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(activeVaultContextProvider, (_, __) => _loadPinned());
+    final activeVault = ref.watch(activeVaultContextProvider);
+    final isReadOnly = activeVault?.isReadOnly ?? false;
     final trendsAsync = ref.watch(biomarkerTrendsProvider);
     final recordsAsync = ref.watch(medicalRecordsProvider);
     final theme = Theme.of(context);
@@ -614,8 +622,58 @@ class _TrendsTabState extends ConsumerState<TrendsTab> {
     final bool isFirstTimeVaultUser =
         isLoadedBoth && trends.isEmpty && records.isEmpty;
 
-    // ─── FTUX: Calm "START YOUR VAULT" card (matches My Path) ───
+    // ─── FTUX: Calm empty state (read-only notice if viewing an empty View-Only vault) ───
     if (isFirstTimeVaultUser) {
+      if (isReadOnly && activeVault != null) {
+        return RefreshIndicator(
+          color: primary,
+          backgroundColor: theme.colorScheme.surface,
+          onRefresh: _refreshAll,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            padding: const EdgeInsets.fromLTRB(20, 48, 20, 100),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: hairline),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.folder_open_rounded,
+                      size: 38,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'No records in ${activeVault.vaultTitle} yet',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'You have View Only access. Once ${activeVault.shortLabel} adds lab reports or vitals, they will appear here automatically.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
       return RefreshIndicator(
         color: primary,
         backgroundColor: theme.colorScheme.surface,
@@ -2258,9 +2316,12 @@ class _LabTrendsScreenState extends ConsumerState<_LabTrendsScreen> {
 
   Future<void> _loadPinned() async {
     final prefs = await SharedPreferences.getInstance();
+    final key = pinnedMetricsPrefsKey(
+      ref.read(activeVaultContextProvider)?.ownerUserId,
+    );
     if (!mounted) return;
     setState(() {
-      _pinnedMetrics = prefs.getStringList('pinned_metrics') ?? [];
+      _pinnedMetrics = prefs.getStringList(key) ?? [];
     });
   }
 

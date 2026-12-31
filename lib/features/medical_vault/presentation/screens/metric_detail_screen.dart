@@ -11,6 +11,7 @@ import '../../data/models/medical_vault_models.dart';
 import '../../data/repositories/medical_vault_repository.dart';
 import '../providers/medical_vault_providers.dart';
 import '../providers/trends_provider.dart';
+import '../providers/vault_access_provider.dart';
 import '../widgets/add_biomarker_bottom_sheet.dart';
 import '../widgets/compare_bottom_sheet.dart';
 import '../widgets/edit_biomarker_bottom_sheet.dart';
@@ -87,7 +88,10 @@ class _MetricDetailScreenState extends ConsumerState<MetricDetailScreen> {
 
   Future<void> _checkPinned() async {
     final prefs = await SharedPreferences.getInstance();
-    final pinned = prefs.getStringList('pinned_metrics') ?? [];
+    final key = pinnedMetricsPrefsKey(
+      ref.read(activeVaultContextProvider)?.ownerUserId,
+    );
+    final pinned = prefs.getStringList(key) ?? [];
     if (!mounted) return;
     setState(() {
       _isPinned = pinned.contains(_metricTitle);
@@ -97,13 +101,16 @@ class _MetricDetailScreenState extends ConsumerState<MetricDetailScreen> {
   Future<void> _togglePin() async {
     HapticFeedback.selectionClick();
     final prefs = await SharedPreferences.getInstance();
-    final pinned = prefs.getStringList('pinned_metrics') ?? [];
+    final key = pinnedMetricsPrefsKey(
+      ref.read(activeVaultContextProvider)?.ownerUserId,
+    );
+    final pinned = prefs.getStringList(key) ?? [];
     if (_isPinned) {
       pinned.remove(_metricTitle);
     } else {
       pinned.add(_metricTitle);
     }
-    await prefs.setStringList('pinned_metrics', pinned);
+    await prefs.setStringList(key, pinned);
     if (!mounted) return;
     setState(() => _isPinned = !_isPinned);
   }
@@ -238,6 +245,7 @@ class _MetricDetailScreenState extends ConsumerState<MetricDetailScreen> {
       alpha: isDark ? 0.09 : 0.07,
     );
 
+    final isReadOnly = ref.watch(isActiveVaultReadOnlyProvider);
     final allTrends = ref.watch(biomarkerTrendsProvider).value;
     final records = ref.watch(medicalRecordsProvider).value;
     final (livePrimary, liveSecondary) = _resolveLiveTrends(allTrends);
@@ -299,14 +307,16 @@ class _MetricDetailScreenState extends ConsumerState<MetricDetailScreen> {
           ),
         ],
       ),
-      floatingActionButton: AppGradientFab(
-        onPressed: () => _openLogReading(livePrimary),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Log Reading',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
+      floatingActionButton: isReadOnly
+          ? null
+          : AppGradientFab(
+              onPressed: () => _openLogReading(livePrimary),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'Log Reading',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
       body: RefreshIndicator(
         color: primary,
         backgroundColor: theme.colorScheme.surface,
@@ -1212,7 +1222,8 @@ class _MetricDetailScreenState extends ConsumerState<MetricDetailScreen> {
             ),
           ),
           if (record != null)
-            PopupMenuButton<String>(
+            if (!ref.watch(isActiveVaultReadOnlyProvider))
+              PopupMenuButton<String>(
               icon: Icon(
                 Icons.more_vert_rounded,
                 size: 19,

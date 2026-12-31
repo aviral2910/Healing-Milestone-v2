@@ -1,16 +1,18 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show Color;
 
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../firebase_options.dart';
 import '../config/env.dart';
+import '../router/app_routes.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -25,9 +27,11 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   }
 }
 
-class PushNotificationService {
+class PushNotificationService with WidgetsBindingObserver {
   PushNotificationService._();
   static final PushNotificationService instance = PushNotificationService._();
+
+  static const String _prefsCacheKey = 'hm_notification_prefs_v1';
 
   static const AndroidNotificationChannel _urgentChannel =
       AndroidNotificationChannel(
@@ -61,7 +65,53 @@ class PushNotificationService {
 
   bool _initialized = false;
   void Function(String route)? _onNavigate;
+  void Function(Map<String, dynamic> data)? _onNotificationReceived;
   String? _lastSyncedToken;
+
+  final List<String> _openChatRoomStack = [];
+  bool _isAppForeground = true;
+
+  final Map<String, DateTime> _notifiedChatMessageIds = {};
+  final Map<String, List<DateTime>> _pendingFcmFromLocal = {};
+  final Map<String, List<DateTime>> _pendingLocalFromFcm = {};
+
+  String? get activeChatRoomId =>
+      _openChatRoomStack.isEmpty ? null : _openChatRoomStack.last;
+
+  bool isChatRoomOpen(String? roomId) {
+    if (roomId == null || roomId.isEmpty) return false;
+    return _isAppForeground && activeChatRoomId == roomId;
+  }
+
+  void enterChatRoom(String roomId) {
+    if (roomId.isEmpty) return;
+    _openChatRoomStack.remove(roomId);
+    _openChatRoomStack.add(roomId);
+    cancelChatRoomNotification(roomId);
+  }
+
+  void leaveChatRoom(String roomId) {
+    _openChatRoomStack.remove(roomId);
+  }
+
+  int _notificationIdForChatRoom(String roomId) =>
+      (roomId.hashCode & 0x7fffffff) ^ 0x43484154;
+
+  Future<void> cancelChatRoomNotification(String roomId) async {
+    if (kIsWeb || roomId.isEmpty) return;
+    try {
+      await _localNotifications.cancel(_notificationIdForChatRoom(roomId));
+    } catch (_) {}
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasForeground = _isAppForeground;
+    _isAppForeground = state == AppLifecycleState.resumed;
+    if (_isAppForeground && !wasForeground && _openChatRoomStack.isNotEmpty) {
+      cancelChatRoomNotification(_openChatRoomStack.last);
+    }
+  }
 
   Future<void> initialize({void Function(String route)? onNavigate}) async {
     if (onNavigate != null) {
@@ -71,6 +121,11 @@ class PushNotificationService {
     _initialized = true;
 
     try {
+      WidgetsBinding.instance.addObserver(this);
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      _isAppForeground =
+          lifecycle == null || lifecycle == AppLifecycleState.resumed;
+
       // 1. Initialize local notifications plugin (handles foreground heads-up banners)
       const androidSettings =
           AndroidInitializationSettings('@drawable/ic_stat_hm');
@@ -106,16 +161,18 @@ class PushNotificationService {
         await androidPlugin.createNotificationChannel(_generalChannel);
       }
 
-      // 3. Ensure iOS shows notifications even while app is in foreground
+      // 3. Let _showForegroundNotification be the single foreground presenter on
+      //    iOS too so active-chat suppression works and banners never double-fire.
       await FirebaseMessaging.instance
           .setForegroundNotificationPresentationOptions(
-        alert: true,
-        badge: true,
-        sound: true,
+        alert: false,
+        badge: false,
+        sound: false,
       );
 
-      // 4. Foreground FCM listener -> display heads-up local notification
+      // 4. Foreground FCM listener -> display heads-up local notification & refresh inbox badge
       FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        _onNotificationReceived?.call(message.data);
         _showForegroundNotification(message);
       });
 
@@ -145,6 +202,12 @@ class PushNotificationService {
 
   void setNavigator(void Function(String route) onNavigate) {
     _onNavigate = onNavigate;
+  }
+
+  void setOnNotificationReceived(
+    void Function(Map<String, dynamic> data) callback,
+  ) {
+    _onNotificationReceived = callback;
   }
 
   /// Request permission and register the current device's FCM token with the backend.
@@ -260,6 +323,167 @@ class PushNotificationService {
     return null;
   }
 
+  String _normalizeChatPreview(String text) {
+    final normalized = text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (normalized.length > 140) {
+      return '${normalized.substring(0, 137).trimRight()}...';
+    }
+    return normalized;
+  }
+
+  void _pruneChatDedupeMaps(DateTime now) {
+    _notifiedChatMessageIds.removeWhere(
+      (_, ts) => now.difference(ts) > const Duration(seconds: 60),
+    );
+    void pruneBucket(Map<String, List<DateTime>> map) {
+      map.removeWhere((_, list) {
+        list.removeWhere(
+          (ts) => now.difference(ts) > const Duration(seconds: 10),
+        );
+        return list.isEmpty;
+      });
+    }
+
+    pruneBucket(_pendingFcmFromLocal);
+    pruneBucket(_pendingLocalFromFcm);
+  }
+
+  /// Cross-source deduplication between FCM foreground push and the live
+  /// Firestore foreground listener so a message never triggers two banners,
+  /// while repeated identical texts from the same source still notify.
+  bool _shouldSkipDuplicateChat({
+    required String source,
+    required String roomId,
+    required String body,
+    String? messageId,
+  }) {
+    final now = DateTime.now();
+    _pruneChatDedupeMaps(now);
+
+    final cleanId = messageId?.trim() ?? '';
+    if (cleanId.isNotEmpty && _notifiedChatMessageIds.containsKey(cleanId)) {
+      return true;
+    }
+
+    final key = '$roomId|${_normalizeChatPreview(body)}';
+    final oppositeMap =
+        source == 'fcm' ? _pendingFcmFromLocal : _pendingLocalFromFcm;
+    final sameMap =
+        source == 'fcm' ? _pendingLocalFromFcm : _pendingFcmFromLocal;
+
+    final oppositeList = oppositeMap[key];
+    if (oppositeList != null && oppositeList.isNotEmpty) {
+      oppositeList.removeAt(0);
+      if (oppositeList.isEmpty) {
+        oppositeMap.remove(key);
+      }
+      if (cleanId.isNotEmpty) {
+        _notifiedChatMessageIds[cleanId] = now;
+      }
+      return true;
+    }
+
+    if (cleanId.isNotEmpty) {
+      _notifiedChatMessageIds[cleanId] = now;
+    }
+    sameMap.putIfAbsent(key, () => <DateTime>[]).add(now);
+    return false;
+  }
+
+  Future<bool> _isChatNotificationEnabledLocally() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      final cached = sp.getString(_prefsCacheKey);
+      if (cached == null || cached.isEmpty) return true;
+      final decoded = jsonDecode(cached);
+      if (decoded is Map<String, dynamic>) {
+        if (decoded['enabled'] == false) return false;
+        if (decoded['chat'] == false) return false;
+      }
+    } catch (_) {}
+    return true;
+  }
+
+  /// Display an instant local push notification for an incoming chat message
+  /// while the app is open (skipped if that exact chat room is currently open).
+  Future<void> showLocalChatNotification({
+    required String roomId,
+    required String roomType,
+    required String senderUid,
+    required String senderName,
+    required String body,
+    String? avatarUrl,
+    String? messageId,
+    bool isPendingRequest = false,
+  }) async {
+    if (kIsWeb || !_initialized) return;
+    if (isChatRoomOpen(roomId)) return;
+    if (!await _isChatNotificationEnabledLocally()) return;
+
+    final safeBody = _normalizeChatPreview(
+      body.trim().isEmpty ? 'Sent you a message' : body,
+    );
+    if (_shouldSkipDuplicateChat(
+      source: 'local',
+      roomId: roomId,
+      body: safeBody,
+      messageId: messageId,
+    )) {
+      return;
+    }
+
+    final safeTitle = senderName.trim().isEmpty ? 'New message' : senderName.trim();
+    final subText = isPendingRequest ? 'Message request' : 'Messages';
+    final largeIcon = await _downloadAvatarBitmap(avatarUrl);
+
+    // Re-check after async avatar fetch in case the user opened the chat room.
+    if (isChatRoomOpen(roomId)) return;
+
+    final payloadData = <String, dynamic>{
+      'type': 'chat_message',
+      'roomId': roomId,
+      'roomType': roomType,
+      'senderUid': senderUid,
+      if (messageId != null && messageId.trim().isNotEmpty)
+        'messageId': messageId.trim(),
+    };
+
+    try {
+      await _localNotifications.show(
+        _notificationIdForChatRoom(roomId),
+        safeTitle,
+        safeBody,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _urgentChannel.id,
+            _urgentChannel.name,
+            channelDescription: _urgentChannel.description,
+            importance: _urgentChannel.importance,
+            priority: Priority.max,
+            icon: '@drawable/ic_stat_hm',
+            color: const Color(0xFF10B981),
+            subText: subText,
+            largeIcon: largeIcon,
+            groupKey: 'chat_$roomId',
+            styleInformation: BigTextStyleInformation(
+              safeBody,
+              contentTitle: safeTitle,
+              summaryText: subText,
+            ),
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        ),
+        payload: jsonEncode(payloadData),
+      );
+    } catch (e) {
+      debugPrint('[PushNotificationService] local chat display error: $e');
+    }
+  }
+
   Future<void> _showForegroundNotification(RemoteMessage message) async {
     final notification = message.notification;
     final title = notification?.title ?? message.data['title']?.toString();
@@ -267,8 +491,37 @@ class PushNotificationService {
     if (title == null && body == null) return;
 
     final type = (message.data['type'] ?? '').toString();
+    final roomId = message.data['roomId']?.toString();
+    final isChatEvent =
+        type == 'chat_message' ||
+        type == 'chat_request' ||
+        type == 'chat_accepted';
+
+    // Suppress notification if the user is actively viewing this exact chat room.
+    if (isChatEvent && isChatRoomOpen(roomId)) {
+      return;
+    }
+
+    final safeTitle = title ?? 'Healing Milestones';
+    final safeBody = body ?? '';
+
+    if (type == 'chat_message' && roomId != null && roomId.isNotEmpty) {
+      if (_shouldSkipDuplicateChat(
+        source: 'fcm',
+        roomId: roomId,
+        body: safeBody,
+        messageId: message.data['messageId']?.toString(),
+      )) {
+        return;
+      }
+    }
+
     final isUrgent =
-        type == 'vehicle_tag_alert' || type == 'chat_request';
+        type == 'vehicle_tag_alert' ||
+        type == 'chat_message' ||
+        type == 'chat_request' ||
+        type == 'vault_access_request' ||
+        type == 'vault_access_approved';
     final channel = isUrgent ? _urgentChannel : _generalChannel;
 
     final accentColor = _parseHexColor(message.data['accentColor']?.toString());
@@ -278,12 +531,19 @@ class PushNotificationService {
         message.data['imageUrl']?.toString() ?? notification?.android?.imageUrl;
     final largeIcon = await _downloadAvatarBitmap(imageUrl);
 
-    final safeTitle = title ?? 'Healing Milestones';
-    final safeBody = body ?? '';
+    // Re-check after async avatar download in case the user opened the chat.
+    if (isChatEvent && isChatRoomOpen(roomId)) {
+      return;
+    }
+
+    final notificationId =
+        (type == 'chat_message' && roomId != null && roomId.isNotEmpty)
+            ? _notificationIdForChatRoom(roomId)
+            : message.hashCode;
 
     try {
       await _localNotifications.show(
-        message.hashCode,
+        notificationId,
         safeTitle,
         safeBody,
         NotificationDetails(
@@ -325,6 +585,11 @@ class PushNotificationService {
 
     final type = (data['type'] ?? '').toString();
     switch (type) {
+      case 'vault_access_request':
+      case 'vault_access_approved':
+      case 'vault_access_revoked':
+        navigate('/medical-vault/access');
+        return;
       case 'vehicle_tag_alert':
       case 'low_call_credits':
       case 'order_update':
@@ -352,9 +617,17 @@ class PushNotificationService {
           navigate('/user/$uid');
         }
         return;
+      case 'chat_message':
       case 'chat_request':
       case 'chat_accepted':
-        navigate('/connect');
+        final roomId = data['roomId']?.toString();
+        if (roomId != null && roomId.isNotEmpty) {
+          if (isChatRoomOpen(roomId)) return;
+          final roomType = (data['roomType'] ?? 'peer').toString();
+          navigate(AppRoutes.chatRoom(roomId, roomType: roomType));
+          return;
+        }
+        navigate(AppRoutes.supportChat);
         return;
       case 'verification_update':
         navigate('/profile');

@@ -96,7 +96,16 @@ class PublicJourneyItem extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primaryColor = theme.colorScheme.primary;
+    final surface = theme.colorScheme.surface;
     final isAnonymous = journey.visibility == MilestoneVisibility.anonymous;
+    final isCompleted = journey.status == JourneyStatus.completed;
+    final topTint = Color.alphaBlend(
+      primaryColor.withValues(alpha: isDark ? 0.10 : 0.06),
+      surface,
+    );
+    final categories = journey.categories.isNotEmpty
+        ? journey.categories
+        : const ['General'];
 
     return GestureDetector(
       onTap: () {
@@ -132,82 +141,181 @@ class PublicJourneyItem extends StatelessWidget {
       child: Container(
         width: 176,
         margin: const EdgeInsets.only(right: 12, bottom: 4, top: 4),
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: theme.colorScheme.surface,
+          gradient: isCompleted
+              ? LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [topTint, surface],
+                )
+              : null,
+          color: isCompleted ? null : surface,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: primaryColor.withValues(alpha: isDark ? 0.28 : 0.20),
+            color: primaryColor.withValues(
+              alpha: isCompleted
+                  ? (isDark ? 0.36 : 0.28)
+                  : (isDark ? 0.28 : 0.20),
+            ),
             width: 1.0,
           ),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // --- 1. Avatar & Name ---
-            Row(
-              children: [
-                AppAvatar(
-                  imageUrl: journey.authorAvatar,
-                  radius: 12,
-                  role: journey.authorRole,
-                  isAnonymous: isAnonymous,
-                  showRing: true,
-                  ringColor: primaryColor.withValues(alpha: 0.7),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          isAnonymous
-                              ? 'Anonymous'
-                              : (journey.authorName ?? 'Anonymous'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(19),
+          child: Stack(
+            children: [
+              if (isCompleted)
+                Positioned(
+                  right: -14,
+                  bottom: -14,
+                  child: IgnorePointer(
+                    child: Icon(
+                      Icons.verified_outlined,
+                      size: 70,
+                      color: primaryColor.withValues(
+                        alpha: isDark ? 0.06 : 0.05,
                       ),
-                      if (!isAnonymous && journey.authorIsVerified) ...[
-                        const SizedBox(width: 4),
-                        UserBadge(
-                          role: UserBadge.parseRole(journey.authorRole),
-                          isVerified: true,
-                          iconSize: 12,
-                        ),
-                      ],
-                    ],
+                    ),
                   ),
                 ),
-              ],
-            ),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // --- 1. Avatar & Name ---
+                    Row(
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            AppAvatar(
+                              imageUrl: journey.authorAvatar,
+                              radius: 12,
+                              role: journey.authorRole,
+                              isAnonymous: isAnonymous,
+                              showRing: true,
+                              ringColor: primaryColor.withValues(alpha: 0.7),
+                            ),
+                            if (isCompleted)
+                              Positioned(
+                                right: -3,
+                                bottom: -3,
+                                child: Container(
+                                  width: 13,
+                                  height: 13,
+                                  decoration: BoxDecoration(
+                                    color: primaryColor,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: topTint,
+                                      width: 1.5,
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    Icons.check_rounded,
+                                    size: 8.5,
+                                    color: theme.colorScheme.onPrimary,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  isAnonymous
+                                      ? 'Anonymous'
+                                      : (journey.authorName ?? 'Anonymous'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                              ),
+                              if (!isAnonymous && journey.authorIsVerified) ...[
+                                const SizedBox(width: 4),
+                                UserBadge(
+                                  role: UserBadge.parseRole(journey.authorRole),
+                                  isVerified: true,
+                                  iconSize: 12,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
 
-            const Spacer(),
+                    const Spacer(),
 
-            // --- 2. Journey Title ---
-            Text(
-              journey.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: theme.colorScheme.onSurface,
-                height: 1.2,
-              ),
-            ),
+                    // --- 2. Journey Title ---
+                    Text(
+                      journey.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.onSurface,
+                        height: 1.2,
+                      ),
+                    ),
 
-            const SizedBox(height: 12),
+                    const SizedBox(height: 12),
 
-            // --- 3. Category ---
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                children: (journey.categories.isNotEmpty ? journey.categories : ['General']).map((cat) => Padding(
+                    // --- 3. Completed status or Category ---
+                    if (isCompleted)
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.verified_rounded,
+                            size: 12.5,
+                            color: primaryColor,
+                          ),
+                          const SizedBox(width: 4.5),
+                          Text(
+                            'Completed',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: primaryColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11,
+                            ),
+                          ),
+                          if (categories.isNotEmpty) ...[
+                            Text(
+                              ' · ',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant
+                                    .withValues(alpha: 0.6),
+                                fontSize: 11,
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                categories.first,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      )
+                    else
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        child: Row(
+                          children: categories.map((cat) => Padding(
                   padding: const EdgeInsets.only(right: 6.0),
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -229,7 +337,11 @@ class PublicJourneyItem extends StatelessWidget {
                 )).toList(),
               ),
             ),
-          ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

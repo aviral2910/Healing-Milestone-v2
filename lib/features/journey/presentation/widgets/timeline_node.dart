@@ -164,54 +164,169 @@ class TimelineNode extends ConsumerWidget {
   }
 
   Widget _buildClosureCard(BuildContext context, ThemeData theme) {
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final surface = theme.colorScheme.surface;
+    final softWash = Color.alphaBlend(
+      primary.withValues(
+        alpha: isHistoricalClosure
+            ? (isDark ? 0.05 : 0.03)
+            : (isDark ? 0.10 : 0.055),
+      ),
+      surface,
+    );
+    final hairline = primary.withValues(
+      alpha: isHistoricalClosure
+          ? (isDark ? 0.18 : 0.14)
+          : (isDark ? 0.30 : 0.24),
+    );
+    final dateLabel = DateFormat(
+      'MMM d, yyyy',
+    ).format(milestone.createdAt.toLocal()).toUpperCase();
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 24.0, right: 16.0),
       child: Container(
-        padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: theme.colorScheme.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: theme.colorScheme.primary.withValues(alpha: 0.3),
-            width: 1,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [softWash, surface],
           ),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: hairline, width: 1),
         ),
-        child: Column(
-          children: [
-            Icon(
-              Icons.verified_rounded,
-              color: theme.colorScheme.primary,
-              size: 32,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              'Journey Completed',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-            if (milestone.content?.isNotEmpty == true) ...[
-              const SizedBox(height: 8),
-              Text(
-                milestone.content!,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontStyle: FontStyle.italic,
-                  color: theme.colorScheme.onSurfaceVariant,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(23),
+          child: Stack(
+            children: [
+              // Subtle editorial radial light behind the seal
+              if (!isHistoricalClosure)
+                Positioned(
+                  top: -42,
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: Container(
+                        width: 180,
+                        height: 110,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: RadialGradient(
+                            colors: [
+                              primary.withValues(alpha: isDark ? 0.14 : 0.09),
+                              Colors.transparent,
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+                child: Column(
+                  children: [
+                    // Minimal fine ornament + seal
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Container(
+                            height: 0.75,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.transparent,
+                                  primary.withValues(alpha: 0.28),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          child: Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: primary.withValues(
+                                alpha: isDark ? 0.14 : 0.10,
+                              ),
+                              border: Border.all(
+                                color: primary.withValues(alpha: 0.34),
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.verified_rounded,
+                              color: primary,
+                              size: 19,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Container(
+                            height: 0.75,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  primary.withValues(alpha: 0.28),
+                                  Colors.transparent,
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      isHistoricalClosure
+                          ? 'PAST COMPLETION  ·  $dateLabel'
+                          : 'CHAPTER COMPLETE  ·  $dateLabel',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: primary.withValues(alpha: isDark ? 0.90 : 0.86),
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 1.25,
+                        fontSize: 10.5,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Journey Completed',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.25,
+                        color: theme.colorScheme.onSurface,
+                      ),
+                    ),
+                    if (milestone.content?.isNotEmpty == true) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        '“${milestone.content!.trim()}”',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontStyle: FontStyle.italic,
+                          color: theme.colorScheme.onSurface.withValues(
+                            alpha: 0.82,
+                          ),
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                    if (milestone.audioUrl != null &&
+                        milestone.audioUrl!.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      AudioPlayerWidget(audioUrl: milestone.audioUrl!),
+                    ],
+                  ],
                 ),
               ),
             ],
-            if (milestone.audioUrl != null && milestone.audioUrl!.isNotEmpty)
-              AudioPlayerWidget(audioUrl: milestone.audioUrl!),
-            const SizedBox(height: 8),
-            Text(
-              DateFormat('MMM d').format(milestone.createdAt),
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.primary.withValues(alpha: 0.7),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

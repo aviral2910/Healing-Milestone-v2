@@ -125,6 +125,12 @@ class _WalkingWithListItem extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primary = theme.colorScheme.primary;
+    final surface = theme.colorScheme.surface;
+    final isCompleted = journey.status == JourneyStatus.completed;
+    final topTint = Color.alphaBlend(
+      primary.withValues(alpha: isDark ? 0.09 : 0.055),
+      surface,
+    );
     final hairline = theme.colorScheme.onSurface.withValues(
       alpha: isDark ? 0.09 : 0.07,
     );
@@ -168,19 +174,54 @@ class _WalkingWithListItem extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(15),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            gradient: isCompleted
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [topTint, surface],
+                  )
+                : null,
+            color: isCompleted ? null : surface,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: hairline),
+            border: Border.all(
+              color: isCompleted
+                  ? primary.withValues(alpha: isDark ? 0.34 : 0.26)
+                  : hairline,
+            ),
           ),
           child: Row(
             children: [
-              AppAvatar(
-                imageUrl: journey.authorAvatar,
-                radius: 22,
-                role: journey.authorRole,
-                isAnonymous:
-                    journey.visibility == MilestoneVisibility.anonymous,
-                showRing: true,
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AppAvatar(
+                    imageUrl: journey.authorAvatar,
+                    radius: 22,
+                    role: journey.authorRole,
+                    isAnonymous:
+                        journey.visibility == MilestoneVisibility.anonymous,
+                    showRing: true,
+                  ),
+                  if (isCompleted)
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 17,
+                        height: 17,
+                        decoration: BoxDecoration(
+                          color: primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: topTint, width: 1.8),
+                        ),
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 10.5,
+                          color: theme.colorScheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -200,7 +241,13 @@ class _WalkingWithListItem extends StatelessWidget {
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        Icon(Icons.route_rounded, size: 13, color: primary),
+                        Icon(
+                          isCompleted
+                              ? Icons.verified_rounded
+                              : Icons.route_rounded,
+                          size: 13,
+                          color: primary,
+                        ),
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
@@ -223,6 +270,23 @@ class _WalkingWithListItem extends StatelessWidget {
                             role: UserBadge.parseRole(journey.authorRole),
                             isVerified: true,
                             iconSize: 13,
+                          ),
+                        ],
+                        if (isCompleted) ...[
+                          Text(
+                            ' · ',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant
+                                  .withValues(alpha: 0.6),
+                            ),
+                          ),
+                          Text(
+                            'Completed',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: primary,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ],
                       ],

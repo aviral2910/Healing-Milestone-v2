@@ -25,9 +25,10 @@ class AppRoutes {
   static const String privacy = '/privacy';
   static const String terms = '/terms';
   static const String help = '/help';
-  static const String refund = '/refund';
   static const String contact = '/contact';
   static const String themeSelection = '/theme-selection';
+  static const String notifications = '/notifications';
+  static const String vaultAccess = '/medical-vault/access';
   static const String notificationSettings = '/notification-settings';
   static const String accessibilitySettings = '/accessibility-settings';
   static const String drafts = '/drafts';
@@ -44,4 +45,8 @@ class AppRoutes {
 
   static const String reportStoryPath = '/report/:id';
   static String reportStory(String id) => '/report/$id';
+
+  static const String chatRoomPath = '/chat/:roomId';
+  static String chatRoom(String roomId, {String roomType = 'peer'}) =>
+      '/chat/${Uri.encodeComponent(roomId)}?type=${Uri.encodeComponent(roomType)}';
 }

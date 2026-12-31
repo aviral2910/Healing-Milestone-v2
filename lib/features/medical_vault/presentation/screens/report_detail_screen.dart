@@ -12,6 +12,7 @@ import 'package:healing_milestones/features/medical_vault/presentation/providers
 import '../../data/models/medical_vault_models.dart';
 import '../../data/models/biomarker_model.dart';
 import '../providers/medical_vault_providers.dart';
+import '../providers/vault_access_provider.dart';
 import '../../../../core/services/ai_access_service.dart';
 import '../../../../shared/widgets/app_gradient_fab.dart';
 
@@ -377,6 +378,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isReadOnly = ref.watch(isActiveVaultReadOnlyProvider);
 
     return PopScope(
       canPop: !_isExtracting,
@@ -410,7 +412,7 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
           elevation: 0,
           scrolledUnderElevation: 0,
         ),
-        floatingActionButton: _isExtracting
+        floatingActionButton: (_isExtracting || isReadOnly)
             ? null
             : AppGradientFab(
                 onPressed: () =>
@@ -643,65 +645,78 @@ class _ReportDetailScreenState extends ConsumerState<ReportDetailScreen> {
                                       );
                                     }
                                   },
-                                  onDelete: () async {
-                                    final repo = ref.read(
-                                      medicalVaultRepositoryProvider,
-                                    );
-                                    try {
-                                      await repo.deleteBiomarker(b.id!);
-                                      setState(() {
-                                        _biomarkers.removeWhere(
-                                          (item) => item.id == b.id,
-                                        );
-                                        _editingId = null;
-                                      });
-                                      ref.invalidate(medicalRecordsProvider);
-                                      ref.invalidate(biomarkerTrendsProvider);
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Biomarker deleted successfully',
-                                          ),
-                                        ),
-                                      );
-                                    } catch (e) {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text(
-                                            'Failed to delete biomarker',
-                                          ),
-                                        ),
-                                      );
-                                    }
-                                  },
-                                  onEditTap: () {
-                                    if (b.rawName == 'Blood Pressure') {
-                                      final sysIdx = _biomarkers.indexWhere(
-                                        (orig) => orig.rawName
-                                            .toLowerCase()
-                                            .contains('systolic'),
-                                      );
-                                      final diaIdx = _biomarkers.indexWhere(
-                                        (orig) => orig.rawName
-                                            .toLowerCase()
-                                            .contains('diastolic'),
-                                      );
-                                      if (sysIdx != -1 && diaIdx != -1) {
-                                        _showBPEditDialog(
-                                          _biomarkers[sysIdx],
-                                          _biomarkers[diaIdx],
-                                        );
-                                      }
-                                      return;
-                                    }
-                                    setState(() {
-                                      _editingId = b.id;
-                                    });
-                                  },
+                                  onDelete: isReadOnly
+                                      ? null
+                                      : () async {
+                                          final repo = ref.read(
+                                            medicalVaultRepositoryProvider,
+                                          );
+                                          try {
+                                            await repo.deleteBiomarker(b.id!);
+                                            setState(() {
+                                              _biomarkers.removeWhere(
+                                                (item) => item.id == b.id,
+                                              );
+                                              _editingId = null;
+                                            });
+                                            ref.invalidate(
+                                              medicalRecordsProvider,
+                                            );
+                                            ref.invalidate(
+                                              biomarkerTrendsProvider,
+                                            );
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              const SnackBar(
+                                                content: Text(
+                                                  'Biomarker deleted successfully',
+                                                ),
+                                              ),
+                                            );
+                                          } catch (e) {
+                                            ScaffoldMessenger.of(
+                                              context,
+                                            ).showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  e.toString().replaceFirst(
+                                                    'Exception: ',
+                                                    '',
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                  onEditTap: isReadOnly
+                                      ? null
+                                      : () {
+                                          if (b.rawName == 'Blood Pressure') {
+                                            final sysIdx = _biomarkers
+                                                .indexWhere(
+                                                  (orig) => orig.rawName
+                                                      .toLowerCase()
+                                                      .contains('systolic'),
+                                                );
+                                            final diaIdx = _biomarkers
+                                                .indexWhere(
+                                                  (orig) => orig.rawName
+                                                      .toLowerCase()
+                                                      .contains('diastolic'),
+                                                );
+                                            if (sysIdx != -1 && diaIdx != -1) {
+                                              _showBPEditDialog(
+                                                _biomarkers[sysIdx],
+                                                _biomarkers[diaIdx],
+                                              );
+                                            }
+                                            return;
+                                          }
+                                          setState(() {
+                                            _editingId = b.id;
+                                          });
+                                        },
                                   onSave: (val) {
                                     _saveEdit(b, val);
                                   },

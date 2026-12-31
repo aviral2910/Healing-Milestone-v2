@@ -233,6 +233,14 @@ class _WalkingWithItem extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final primary = theme.colorScheme.primary;
+    final surface = theme.colorScheme.surface;
+    final isCompleted = journey.status == JourneyStatus.completed;
+    final topTint = Color.alphaBlend(
+      primary.withValues(
+        alpha: isCompleted ? (isDark ? 0.10 : 0.06) : (isDark ? 0.04 : 0.025),
+      ),
+      surface,
+    );
     final categories = journey.categories.isNotEmpty
         ? journey.categories
         : const ['General'];
@@ -275,111 +283,221 @@ class _WalkingWithItem extends StatelessWidget {
         },
         child: Container(
           width: 178,
-          padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            gradient: isCompleted
+                ? LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [topTint, surface],
+                  )
+                : null,
+            color: isCompleted ? null : surface,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: primary.withValues(alpha: isDark ? 0.22 : 0.16),
+              color: primary.withValues(
+                alpha: isCompleted
+                    ? (isDark ? 0.36 : 0.28)
+                    : (isDark ? 0.22 : 0.16),
+              ),
             ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // 1. Author Avatar & Name
-              Row(
-                children: [
-                  AppAvatar(
-                    imageUrl: journey.authorAvatar,
-                    radius: 12,
-                    role: journey.authorRole,
-                    isAnonymous:
-                        journey.visibility == MilestoneVisibility.anonymous,
-                    showRing: true,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            journey.visibility == MilestoneVisibility.anonymous
-                                ? 'Anonymous'
-                                : (journey.authorName ?? 'Anonymous'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        if (journey.visibility !=
-                                MilestoneVisibility.anonymous &&
-                            journey.authorIsVerified) ...[
-                          const SizedBox(width: 4),
-                          UserBadge(
-                            role: UserBadge.parseRole(journey.authorRole),
-                            isVerified: true,
-                            iconSize: 12,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-
-              const Spacer(),
-
-              // 2. Journey Title
-              Text(
-                journey.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                  color: theme.colorScheme.onSurface,
-                  height: 1.25,
-                ),
-              ),
-
-              const SizedBox(height: 8),
-
-              // 3. Readable Category Pill
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                child: Row(
-                  children: categories.take(2).map((cat) {
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 6.0),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: primary.withValues(
-                            alpha: isDark ? 0.13 : 0.09,
-                          ),
-                          borderRadius: BorderRadius.circular(100),
-                        ),
-                        child: Text(
-                          '#$cat',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: primary,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 10.5,
-                          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(19),
+            child: Stack(
+              children: [
+                if (isCompleted)
+                  Positioned(
+                    right: -14,
+                    bottom: -14,
+                    child: IgnorePointer(
+                      child: Icon(
+                        Icons.verified_outlined,
+                        size: 70,
+                        color: primary.withValues(
+                          alpha: isDark ? 0.06 : 0.05,
                         ),
                       ),
-                    );
-                  }).toList(),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // 1. Author Avatar & Name
+                      Row(
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              AppAvatar(
+                                imageUrl: journey.authorAvatar,
+                                radius: 12,
+                                role: journey.authorRole,
+                                isAnonymous:
+                                    journey.visibility ==
+                                    MilestoneVisibility.anonymous,
+                                showRing: true,
+                              ),
+                              if (isCompleted)
+                                Positioned(
+                                  right: -3,
+                                  bottom: -3,
+                                  child: Container(
+                                    width: 13,
+                                    height: 13,
+                                    decoration: BoxDecoration(
+                                      color: primary,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: topTint,
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.check_rounded,
+                                      size: 8.5,
+                                      color: theme.colorScheme.onPrimary,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    journey.visibility ==
+                                            MilestoneVisibility.anonymous
+                                        ? 'Anonymous'
+                                        : (journey.authorName ?? 'Anonymous'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                          color: theme
+                                              .colorScheme
+                                              .onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                                if (journey.visibility !=
+                                        MilestoneVisibility.anonymous &&
+                                    journey.authorIsVerified) ...[
+                                  const SizedBox(width: 4),
+                                  UserBadge(
+                                    role: UserBadge.parseRole(
+                                      journey.authorRole,
+                                    ),
+                                    isVerified: true,
+                                    iconSize: 12,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const Spacer(),
+
+                      // 2. Journey Title
+                      Text(
+                        journey.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 14,
+                          color: theme.colorScheme.onSurface,
+                          height: 1.25,
+                        ),
+                      ),
+
+                      const SizedBox(height: 8),
+
+                      // 3. Completed status or Category Pills
+                      if (isCompleted)
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 12.5,
+                              color: primary,
+                            ),
+                            const SizedBox(width: 4.5),
+                            Text(
+                              'Completed',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (categories.isNotEmpty) ...[
+                              Text(
+                                ' · ',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.6),
+                                  fontSize: 11,
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  categories.first,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        )
+                      else
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          physics: const BouncingScrollPhysics(),
+                          child: Row(
+                            children: categories.take(2).map((cat) {
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 6.0),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: primary.withValues(
+                                      alpha: isDark ? 0.13 : 0.09,
+                                    ),
+                                    borderRadius: BorderRadius.circular(100),
+                                  ),
+                                  child: Text(
+                                    '#$cat',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: primary,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 10.5,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

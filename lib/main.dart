@@ -19,6 +19,9 @@ import 'features/accessibility/presentation/widgets/greyscale_floating_overlay.d
 import 'core/services/app_update_service.dart';
 import 'core/services/ai_access_service.dart';
 import 'core/services/push_notification_service.dart';
+import 'features/chat/presentation/widgets/chat_notification_listener.dart';
+import 'features/medical_vault/presentation/providers/vault_access_provider.dart';
+import 'features/notifications/presentation/providers/notifications_provider.dart';
 import 'shared/widgets/app_update_gate.dart';
 import 'features/milestone/presentation/widgets/mini_player_overlay.dart';
 
@@ -234,6 +237,16 @@ class HealingMilestonesApp extends ConsumerWidget {
     PushNotificationService.instance.setNavigator((route) {
       router.push(route);
     });
+    PushNotificationService.instance.setOnNotificationReceived((data) {
+      final type = (data['type'] ?? '').toString();
+      if (type != 'chat_message') {
+        ref.invalidate(unreadNotificationsCountProvider);
+        ref.invalidate(notificationsFeedProvider);
+      }
+      if (type.startsWith('vault_access_')) {
+        ref.invalidate(vaultAccessSummaryProvider);
+      }
+    });
     final accessibilityState = ref.watch(accessibilityProvider);
     final isDevicePreview = ref.watch(devicePreviewProvider);
     final themePalette = ref.watch(themeProvider);
@@ -279,12 +292,14 @@ class HealingMilestonesApp extends ConsumerWidget {
           }
 
           return AppUpdateGate(
-            child: GreyscaleFloatingOverlay(
-              child: Stack(
-                children: [
-                  appContent,
-                  const MiniPlayerOverlay(),
-                ],
+            child: ChatNotificationListener(
+              child: GreyscaleFloatingOverlay(
+                child: Stack(
+                  children: [
+                    appContent,
+                    const MiniPlayerOverlay(),
+                  ],
+                ),
               ),
             ),
           );

@@ -346,26 +346,79 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
             Transform.scale(scale: _scaleAnimation.value, child: child),
         child: Builder(
           builder: (context) {
+            final surface = theme.colorScheme.surface;
+            final closureTopTint = Color.alphaBlend(
+              primary.withValues(alpha: isDark ? 0.10 : 0.055),
+              surface,
+            );
             final mainCard = Container(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
               decoration: BoxDecoration(
-                color: isClosure
-                    ? Color.alphaBlend(
-                        primary.withValues(alpha: isDark ? 0.09 : 0.06),
-                        theme.colorScheme.surface,
+                gradient: isClosure
+                    ? LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [closureTopTint, surface],
                       )
-                    : theme.colorScheme.surface,
+                    : null,
+                color: isClosure ? null : surface,
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(
                   color: isClosure
-                      ? primary.withValues(alpha: isDark ? 0.45 : 0.36)
+                      ? primary.withValues(alpha: isDark ? 0.34 : 0.26)
                       : isJourney
                       ? primary.withValues(alpha: isDark ? 0.22 : 0.16)
                       : hairline,
-                  width: isClosure ? 1.2 : 1,
+                  width: 1,
                 ),
               ),
-              child: Column(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(21),
+                child: Stack(
+                  children: [
+                    if (isClosure) ...[
+                      // Subtle editorial radial light behind top seal
+                      Positioned(
+                        top: 28,
+                        left: 0,
+                        right: 0,
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Container(
+                              width: 190,
+                              height: 110,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: [
+                                    primary.withValues(
+                                      alpha: isDark ? 0.12 : 0.08,
+                                    ),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      // Whisper-subtle keepsake watermark
+                      Positioned(
+                        right: -18,
+                        bottom: -18,
+                        child: IgnorePointer(
+                          child: Icon(
+                            Icons.verified_outlined,
+                            size: 92,
+                            color: primary.withValues(
+                              alpha: isDark ? 0.05 : 0.045,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+                      child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ─── 1. Journey Context Pill (cleanly connects check-in to its Journey) ───
@@ -498,32 +551,68 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: hasProfessionalTag
-                          ? primary.withValues(alpha: isDark ? 0.18 : 0.14)
-                          : badgeColor.withValues(alpha: isDark ? 0.13 : 0.10),
-                      borderRadius: BorderRadius.circular(100),
-                      border: Border.all(
-                        color: badgeColor.withValues(alpha: 0.28),
+                  if (isClosure)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: isDark ? 0.14 : 0.10),
+                        borderRadius: BorderRadius.circular(100),
+                        border: Border.all(
+                          color: primary.withValues(alpha: 0.30),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.verified_rounded,
+                            size: 12,
+                            color: primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            'Completed',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: primary,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: hasProfessionalTag
+                            ? primary.withValues(alpha: isDark ? 0.18 : 0.14)
+                            : badgeColor.withValues(
+                                alpha: isDark ? 0.13 : 0.10,
+                              ),
+                        borderRadius: BorderRadius.circular(100),
+                        border: Border.all(
+                          color: badgeColor.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Text(
+                        hasProfessionalTag
+                            ? widget.milestone.professionalTag!.displayName
+                            : (widget.milestone.emotionStatus?.displayName ??
+                                  'Update'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: badgeColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    child: Text(
-                      hasProfessionalTag
-                          ? widget.milestone.professionalTag!.displayName
-                          : (widget.milestone.emotionStatus?.displayName ??
-                                'Update'),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: badgeColor,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
                 ],
               ),
 
@@ -531,34 +620,73 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
 
               // ─── 3. Milestone Body ───
               if (isClosure) ...[
-                Container(
-                  width: double.infinity,
-                  margin: const EdgeInsets.only(bottom: 16, top: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 18,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: isDark ? 0.08 : 0.06),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: primary.withValues(alpha: 0.22),
-                    ),
-                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
                   child: Column(
                     children: [
-                      Icon(
-                        Icons.emoji_events_rounded,
-                        color: primary,
-                        size: 36,
+                      // Minimal hairline ornament framing the seal (matches Journey Detail)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              height: 0.75,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.transparent,
+                                    primary.withValues(alpha: 0.28),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: primary.withValues(
+                                  alpha: isDark ? 0.14 : 0.10,
+                                ),
+                                border: Border.all(
+                                  color: primary.withValues(alpha: 0.34),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.verified_rounded,
+                                color: primary,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Container(
+                              height: 0.75,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    primary.withValues(alpha: 0.28),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 12),
                       Text(
-                        'JOURNEY COMPLETED',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: primary,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.4,
+                        'CHAPTER COMPLETE',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: primary.withValues(
+                            alpha: isDark ? 0.90 : 0.86,
+                          ),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.3,
+                          fontSize: 10,
                         ),
                       ),
                       if (widget.milestone.journeyTitle != null) ...[
@@ -566,8 +694,9 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                         Text(
                           widget.milestone.journeyTitle!,
                           textAlign: TextAlign.center,
-                          style: theme.textTheme.titleSmall?.copyWith(
+                          style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
                             color: theme.colorScheme.onSurface,
                           ),
                         ),
@@ -606,15 +735,36 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
               if (widget.milestone.content != null &&
                   widget.milestone.content!.trim().isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: ExpandableCheckInContent(
-                    milestone: widget.milestone,
-                    textStyle: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      height: 1.5,
-                      fontSize: 14.5,
-                    ),
+                  padding: EdgeInsets.only(
+                    bottom: 6,
+                    left: isClosure ? 4 : 0,
+                    right: isClosure ? 4 : 0,
                   ),
+                  child: isClosure
+                      ? Center(
+                          child: Text(
+                            '“${widget.milestone.content!.trim()}”',
+                            textAlign: TextAlign.center,
+                            maxLines: 5,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontStyle: FontStyle.italic,
+                              color: theme.colorScheme.onSurface.withValues(
+                                alpha: 0.84,
+                              ),
+                              height: 1.55,
+                              fontSize: 14,
+                            ),
+                          ),
+                        )
+                      : ExpandableCheckInContent(
+                          milestone: widget.milestone,
+                          textStyle: theme.textTheme.bodyMedium?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            height: 1.5,
+                            fontSize: 14.5,
+                          ),
+                        ),
                 ),
 
               if (widget.milestone.audioUrl != null &&
@@ -852,7 +1002,11 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
               ),
             ],
           ),
-        );
+                    ),
+                  ],
+                ),
+              ),
+            );
 
             if (!isJourney) return mainCard;
 
@@ -875,7 +1029,9 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(
                           color: primary.withValues(
-                            alpha: isDark ? 0.11 : 0.10,
+                            alpha: isClosure
+                                ? (isDark ? 0.16 : 0.13)
+                                : (isDark ? 0.11 : 0.10),
                           ),
                         ),
                       ),
@@ -895,7 +1051,9 @@ class _TogetherFeedCardState extends ConsumerState<TogetherFeedCard>
                         borderRadius: BorderRadius.circular(22),
                         border: Border.all(
                           color: primary.withValues(
-                            alpha: isDark ? 0.16 : 0.13,
+                            alpha: isClosure
+                                ? (isDark ? 0.24 : 0.18)
+                                : (isDark ? 0.16 : 0.13),
                           ),
                         ),
                       ),

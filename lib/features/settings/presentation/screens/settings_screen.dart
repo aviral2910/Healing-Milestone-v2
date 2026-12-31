@@ -228,7 +228,7 @@ class SettingsScreen extends ConsumerWidget {
             _SettingsRowData(
               icon: Icons.support_agent_rounded,
               title: 'Help & Support Center',
-              subtitle: 'FAQs, WhatsApp support & order help',
+              subtitle: 'FAQs & WhatsApp support',
               onTap: () => context.push(AppRoutes.help),
             ),
             _SettingsRowData(
@@ -243,13 +243,6 @@ class SettingsScreen extends ConsumerWidget {
           context,
           title: 'LEGAL & POLICIES',
           items: [
-            _SettingsRowData(
-              icon: Icons.receipt_long_outlined,
-              title: 'Refund & Shipping Policy',
-              subtitle: 'Sticker delivery, cancellations & refunds',
-              mutedIcon: true,
-              onTap: () => context.push(AppRoutes.refund),
-            ),
             _SettingsRowData(
               icon: Icons.privacy_tip_outlined,
               title: 'Privacy Policy',
@@ -322,111 +315,199 @@ class SettingsScreen extends ConsumerWidget {
       ]);
     } else if (menuContext == MenuContext.profile) {
       sections.addAll([
-        _buildSectionGroup(
-          context,
-          title: 'PROFILE & CONTENT',
-          items: [
-            _SettingsRowData(
-              icon: Icons.edit_outlined,
-              title: 'Edit Profile',
-              subtitle: 'Update your name, bio & photo',
-              onTap: () => context.push(AppRoutes.editProfile),
-            ),
-            _SettingsRowData(
-              icon: Icons.drafts_outlined,
-              title: 'My Drafts',
-              subtitle: 'Manage your saved story drafts',
-              onTap: () => context.push(AppRoutes.drafts),
-            ),
-            _SettingsRowData(
-              icon: Icons.save_outlined,
-              title: 'Auto-Save Drafts',
-              subtitle: 'Automatically save while writing posts',
-              onTap: () {
-                ref
-                    .read(draftAutoSaveProvider.notifier)
-                    .toggleAutoSave(!autoSaveEnabled);
-              },
-              trailing: Switch.adaptive(
-                value: autoSaveEnabled,
-                activeTrackColor: primary,
-                onChanged: (val) {
-                  ref.read(draftAutoSaveProvider.notifier).toggleAutoSave(val);
-                },
+        if (user != null)
+          _buildSectionGroup(
+            context,
+            title: 'PROFILE & CONTENT',
+            items: [
+              _SettingsRowData(
+                icon: Icons.edit_outlined,
+                title: 'Edit Profile',
+                subtitle: 'Update your name, bio & photo',
+                onTap: () => context.push(AppRoutes.editProfile),
               ),
-            ),
-          ],
-        ),
+              _SettingsRowData(
+                icon: Icons.drafts_outlined,
+                title: 'My Drafts',
+                subtitle: 'Manage your saved story drafts',
+                onTap: () => context.push(AppRoutes.drafts),
+              ),
+              _SettingsRowData(
+                icon: Icons.save_outlined,
+                title: 'Auto-Save Drafts',
+                subtitle: 'Automatically save while writing posts',
+                onTap: () {
+                  ref
+                      .read(draftAutoSaveProvider.notifier)
+                      .toggleAutoSave(!autoSaveEnabled);
+                },
+                trailing: Switch.adaptive(
+                  value: autoSaveEnabled,
+                  activeTrackColor: primary,
+                  onChanged: (val) {
+                    ref
+                        .read(draftAutoSaveProvider.notifier)
+                        .toggleAutoSave(val);
+                  },
+                ),
+              ),
+            ],
+          ),
         _buildSectionGroup(
           context,
-          title: 'PREFERENCES & WELLNESS',
+          title: 'PREFERENCES',
           items: [
             _SettingsRowData(
               icon: Icons.notifications_outlined,
               title: 'Notifications',
-              subtitle: 'Customize push alerts for QR tags & activity',
+              subtitle: 'Push alerts for QR tags, orders & activity',
               onTap: () => context.push(AppRoutes.notificationSettings),
             ),
             _SettingsRowData(
-              icon: Icons.calendar_month_rounded,
-              title: 'Period Cycle Tracker',
-              subtitle: periodEnabled
-                  ? 'Enabled in Medical Vault · Tap to open'
-                  : 'Private cycle tracking in Medical Vault',
-              onTap: () {
-                if (periodEnabled) {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => const PeriodCycleScreen(),
-                    ),
-                  );
-                } else {
-                  ref
-                      .read(periodCycleEnabledProvider.notifier)
-                      .setEnabled(true);
-                }
-              },
-              trailing: Switch.adaptive(
-                value: periodEnabled,
-                activeTrackColor: primary,
-                onChanged: (val) {
-                  ref
-                      .read(periodCycleEnabledProvider.notifier)
-                      .setEnabled(val);
-                },
+              icon: Icons.palette_outlined,
+              title: 'Theme & Appearance',
+              subtitle: 'Customize your visual palette',
+              onTap: () => context.push(AppRoutes.themeSelection),
+            ),
+            _SettingsRowData(
+              icon: Icons.text_format_rounded,
+              title: 'Text & Accessibility',
+              subtitle: 'Reading mode, font size & contrast',
+              onTap: () => context.push(AppRoutes.accessibilitySettings),
+            ),
+          ],
+        ),
+        if (user != null)
+          _buildSectionGroup(
+            context,
+            title: 'WELLNESS & VAULT',
+            items: [
+              _SettingsRowData(
+                icon: Icons.people_outline_rounded,
+                title: 'Family & Vault Access',
+                subtitle: 'Manage Medical Vault caregiver access & OTP approvals',
+                onTap: () => context.push(AppRoutes.vaultAccess),
               ),
+              _SettingsRowData(
+                icon: Icons.calendar_month_rounded,
+                title: 'Period Cycle Tracker',
+                subtitle: periodEnabled
+                    ? 'Enabled in Medical Vault · Tap to open'
+                    : 'Private cycle tracking in Medical Vault',
+                onTap: () {
+                  if (periodEnabled) {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const PeriodCycleScreen(),
+                      ),
+                    );
+                  } else {
+                    ref
+                        .read(periodCycleEnabledProvider.notifier)
+                        .setEnabled(true);
+                  }
+                },
+                trailing: Switch.adaptive(
+                  value: periodEnabled,
+                  activeTrackColor: primary,
+                  onChanged: (val) {
+                    ref
+                        .read(periodCycleEnabledProvider.notifier)
+                        .setEnabled(val);
+                  },
+                ),
+              ),
+            ],
+          ),
+        _buildSectionGroup(
+          context,
+          title: 'SUPPORT',
+          items: [
+            _SettingsRowData(
+              icon: Icons.support_agent_rounded,
+              title: 'Help & Support Center',
+              subtitle: 'FAQs & WhatsApp support',
+              onTap: () => context.push(AppRoutes.help),
+            ),
+            _SettingsRowData(
+              icon: Icons.bug_report_outlined,
+              title: 'Report a Bug',
+              subtitle: 'Share glitches or issues you noticed',
+              onTap: () => _showReportBugSheet(context, ref),
             ),
           ],
         ),
         _buildSectionGroup(
           context,
-          title: 'ACCOUNT',
+          title: 'LEGAL & POLICIES',
           items: [
             _SettingsRowData(
-              icon: Icons.block_rounded,
-              title: 'Blocked Users',
-              subtitle: 'Manage accounts you have blocked',
+              icon: Icons.privacy_tip_outlined,
+              title: 'Privacy Policy',
+              subtitle: 'How we protect your personal data',
               mutedIcon: true,
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => const BlockedUsersScreen(),
+              onTap: () => context.push(AppRoutes.privacy),
+            ),
+            _SettingsRowData(
+              icon: Icons.gavel_rounded,
+              title: 'Terms of Service',
+              subtitle: 'Platform rules and terms of use',
+              mutedIcon: true,
+              onTap: () => context.push(AppRoutes.terms),
+            ),
+          ],
+        ),
+        if (!kReleaseMode)
+          _buildSectionGroup(
+            context,
+            title: 'DEVELOPER',
+            items: [
+              _SettingsRowData(
+                icon: Icons.developer_mode_outlined,
+                title: 'UAT Mode',
+                subtitle: 'Testing features and sample data',
+                mutedIcon: true,
+                onTap: () => context.push(AppRoutes.uat),
+              ),
+            ],
+          ),
+        _buildSectionGroup(
+          context,
+          title: 'ACCOUNT',
+          items: [
+            if (user != null) ...[
+              _SettingsRowData(
+                icon: Icons.block_rounded,
+                title: 'Blocked Users',
+                subtitle: 'Manage accounts you have blocked',
+                mutedIcon: true,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const BlockedUsersScreen(),
+                  ),
                 ),
               ),
-            ),
-            _SettingsRowData(
-              icon: Icons.logout_rounded,
-              title: 'Logout',
-              subtitle: 'Sign out of your account securely',
-              mutedIcon: true,
-              onTap: () => LogoutButton.showLogoutDialog(context, ref),
-            ),
-            _SettingsRowData(
-              icon: Icons.delete_forever_rounded,
-              title: 'Delete Account',
-              subtitle: 'Permanently remove your account and data',
-              isDestructive: true,
-              onTap: () => _showDeleteAccountDialog(context, ref),
-            ),
+              _SettingsRowData(
+                icon: Icons.logout_rounded,
+                title: 'Logout',
+                subtitle: 'Sign out of your account securely',
+                mutedIcon: true,
+                onTap: () => LogoutButton.showLogoutDialog(context, ref),
+              ),
+              _SettingsRowData(
+                icon: Icons.delete_forever_rounded,
+                title: 'Delete Account',
+                subtitle: 'Permanently remove your account and data',
+                isDestructive: true,
+                onTap: () => _showDeleteAccountDialog(context, ref),
+              ),
+            ] else
+              _SettingsRowData(
+                icon: Icons.login_rounded,
+                title: 'Sign In',
+                subtitle: 'Log in to access your profile & tags',
+                onTap: () => context.push(AppRoutes.login),
+              ),
           ],
         ),
       ]);
@@ -435,7 +516,7 @@ class SettingsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          menuContext == MenuContext.home ? 'Settings' : 'Profile Settings',
+          'Settings',
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w800,
             fontSize: 19,

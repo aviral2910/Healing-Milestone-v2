@@ -15,6 +15,7 @@ import '../../../../shared/widgets/app_loader.dart';
 import '../../../posts/data/api_hashtag_repository.dart';
 import '../../data/repositories/medical_vault_repository.dart';
 import '../providers/medical_vault_providers.dart';
+import '../providers/vault_access_provider.dart';
 import '../screens/report_detail_screen.dart';
 
 class UploadReportOverlay extends ConsumerStatefulWidget {
@@ -413,6 +414,7 @@ class _UploadReportOverlayState extends ConsumerState<UploadReportOverlay> {
         )
         .toList();
 
+    final activeVault = ref.watch(activeVaultContextProvider);
     final quota = ref.watch(labAiQuotaProvider).value;
     final isAiExhausted =
         quota != null && (quota.dailyLimit <= 0 || quota.remaining <= 0);
@@ -458,12 +460,51 @@ class _UploadReportOverlayState extends ConsumerState<UploadReportOverlay> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          'Add to Vault',
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Add to Vault',
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            if (activeVault != null) ...[
+                              const SizedBox(height: 4),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.primary.withValues(
+                                    alpha: isDark ? 0.16 : 0.11,
+                                  ),
+                                  borderRadius: BorderRadius.circular(100),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.verified_user_outlined,
+                                      size: 12,
+                                      color: theme.colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      'Saving to: ${activeVault.vaultTitle}',
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                       IconButton(

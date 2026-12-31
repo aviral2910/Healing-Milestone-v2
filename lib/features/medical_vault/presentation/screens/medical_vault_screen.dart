@@ -10,8 +10,10 @@ import '../../../period_cycle/presentation/providers/period_cycle_provider.dart'
 import '../../../period_cycle/presentation/screens/period_cycle_screen.dart';
 import '../../../period_cycle/presentation/widgets/medical_vault_cycle_card.dart';
 import '../providers/medical_vault_providers.dart';
+import '../providers/vault_access_provider.dart';
 import '../widgets/upload_report_overlay.dart';
 import 'trends_tab.dart';
+import 'vault_access_screen.dart';
 
 class MedicalVaultScreen extends ConsumerStatefulWidget {
   const MedicalVaultScreen({super.key});
@@ -76,11 +78,27 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
       });
     }
 
+    final activeVault = ref.watch(activeVaultContextProvider);
+    final accessSummary = ref.watch(vaultAccessSummaryProvider).value;
+    final hasSharedVaults =
+        (accessSummary?.accessibleVaults.isNotEmpty ?? false) ||
+        activeVault != null;
+    final pendingAccessCount = accessSummary?.pendingCount ?? 0;
+    final isReadOnly = activeVault?.isReadOnly ?? false;
+
+    void openVaultAccess() {
+      HapticFeedback.selectionClick();
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const VaultAccessScreen()),
+      );
+    }
+
     final shouldShowOnboarding =
-        _showGuide ||
-        (!hasSeenOnboarding &&
-            !hasExistingMedicalData &&
-            !recordsAsync.isLoading);
+        activeVault == null &&
+        (_showGuide ||
+            (!hasSeenOnboarding &&
+                !hasExistingMedicalData &&
+                !recordsAsync.isLoading));
 
     if (shouldShowOnboarding) {
       return FeatureOnboardingScreen(
@@ -96,6 +114,12 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
       );
     }
 
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final bannerColor = isReadOnly
+        ? (isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7))
+        : (isDark ? const Color(0xFF4ADE80) : const Color(0xFF16A34A));
+
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
@@ -103,78 +127,221 @@ class _MedicalVaultScreenState extends ConsumerState<MedicalVaultScreen> {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
-        title: Text(
-          'Medical Vault',
-          style: theme.textTheme.titleLarge?.copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-          ),
-        ),
+        title: hasSharedVaults
+            ? InkWell(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  VaultSwitcherSheet.show(
+                    context,
+                    onManageAccess: openVaultAccess,
+                  );
+                },
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          activeVault != null
+                              ? activeVault.vaultTitle
+                              : 'My Vault',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: theme.colorScheme.onSurface,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 22,
+                        color: primary,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : Text(
+                'Medical Vault',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: theme.colorScheme.onSurface,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
         actions: [
           IconButton(
-            tooltip: 'Share with Doctor',
-            icon: Icon(
-              Icons.share_outlined,
-              color: theme.colorScheme.primary,
-            ),
+            tooltip: 'Vault Menu',
             onPressed: () {
               HapticFeedback.selectionClick();
-              context.push('/health-snapshot/create');
-            },
-          ),
-          IconButton(
-            tooltip: 'Vault Settings',
-            icon: Icon(
-              Icons.more_vert_rounded,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => _MedicalVaultSettingsScreen(
+                    isReadOnly: isReadOnly,
                     onOpenGuide: () {
                       setState(() => _showGuide = true);
+                    },
+                    onOpenFamilyAccess: openVaultAccess,
+                    onShareWithDoctor: () {
+                      HapticFeedback.selectionClick();
+                      context.push('/health-snapshot/create');
                     },
                   ),
                 ),
               );
             },
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  Icons.more_vert_rounded,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                if (pendingAccessCount > 0)
+                  Positioned(
+                    right: -1,
+                    top: -1,
+                    child: Container(
+                      width: 8.5,
+                      height: 8.5,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE56B6F),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: theme.scaffoldBackgroundColor,
+                          width: 1.5,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ],
       ),
-      floatingActionButton: AppGradientFab(
-        onPressed: () => UploadReportOverlay.show(context),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text(
-          'Add Report',
-          style: TextStyle(fontWeight: FontWeight.w700),
-        ),
-      ),
-      body: TrendsTab(
-        topWidget: const MedicalVaultCycleCard(),
-        onUploadReport: () => UploadReportOverlay.show(context),
+      floatingActionButton: isReadOnly
+          ? null
+          : AppGradientFab(
+              onPressed: () => UploadReportOverlay.show(context),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text(
+                'Add Report',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+      body: Column(
+        children: [
+          if (activeVault != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(16, 2, 16, 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: bannerColor.withValues(alpha: isDark ? 0.13 : 0.09),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: bannerColor.withValues(alpha: 0.30),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isReadOnly
+                        ? Icons.visibility_outlined
+                        : Icons.verified_user_outlined,
+                    size: 16,
+                    color: bannerColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${activeVault.vaultTitle} · ${activeVault.permissionBadgeLabel}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      ref.read(activeVaultContextProvider.notifier).state =
+                          null;
+                    },
+                    borderRadius: BorderRadius.circular(100),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        'Back to Mine',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: TrendsTab(
+              topWidget: activeVault == null
+                  ? const MedicalVaultCycleCard()
+                  : null,
+              onUploadReport: isReadOnly
+                  ? null
+                  : () => UploadReportOverlay.show(context),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _MedicalVaultSettingsScreen extends ConsumerWidget {
+  final bool isReadOnly;
   final VoidCallback onOpenGuide;
+  final VoidCallback onOpenFamilyAccess;
+  final VoidCallback onShareWithDoctor;
 
-  const _MedicalVaultSettingsScreen({required this.onOpenGuide});
+  const _MedicalVaultSettingsScreen({
+    required this.isReadOnly,
+    required this.onOpenGuide,
+    required this.onOpenFamilyAccess,
+    required this.onShareWithDoctor,
+  });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final cycleEnabled = ref.watch(periodCycleEnabledProvider);
+    final accessSummary = ref.watch(vaultAccessSummaryProvider).value;
+    final pendingCount = accessSummary?.pendingCount ?? 0;
+    final sharedCount =
+        (accessSummary?.sharedByMe.length ?? 0) +
+        (accessSummary?.accessibleVaults.length ?? 0);
     final accent = theme.colorScheme.primary;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
-          'Vault Settings',
+          'Vault Menu',
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
             letterSpacing: -0.3,
@@ -192,6 +359,53 @@ class _MedicalVaultSettingsScreen extends ConsumerWidget {
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
         children: [
+          _buildOptionCard(
+            context,
+            icon: Icons.people_outline_rounded,
+            accentColor: accent,
+            title: 'Family & Vault Access',
+            subtitle: pendingCount > 0
+                ? '$pendingCount pending OTP approval${pendingCount == 1 ? '' : 's'}'
+                : sharedCount > 0
+                ? '$sharedCount connected family vault${sharedCount == 1 ? '' : 's'}'
+                : 'Request or share Medical Vault access with OTP security',
+            trailing: pendingCount > 0
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE56B6F),
+                      borderRadius: BorderRadius.circular(100),
+                    ),
+                    child: Text(
+                      '$pendingCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  )
+                : null,
+            onTap: () {
+              Navigator.pop(context);
+              onOpenFamilyAccess();
+            },
+          ),
+          if (!isReadOnly)
+            _buildOptionCard(
+              context,
+              icon: Icons.share_outlined,
+              accentColor: accent,
+              title: 'Share with Doctor',
+              subtitle: 'Create a temporary Health Snapshot link or QR code',
+              onTap: () {
+                Navigator.pop(context);
+                onShareWithDoctor();
+              },
+            ),
           _buildOptionCard(
             context,
             icon: Icons.water_drop_rounded,

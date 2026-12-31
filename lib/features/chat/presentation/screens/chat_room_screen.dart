@@ -13,6 +13,7 @@ import 'package:shimmer/shimmer.dart';
 import 'package:healing_milestones/core/models/user_model.dart';
 import 'package:healing_milestones/core/presentation/widgets/user_badge.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
+import 'package:healing_milestones/core/services/push_notification_service.dart';
 import 'package:healing_milestones/core/theme/app_theme.dart';
 import 'package:healing_milestones/features/auth/data/auth_provider.dart';
 import 'package:healing_milestones/features/chat/data/models/chat_models.dart';
@@ -54,6 +55,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
   @override
   void initState() {
     super.initState();
+    PushNotificationService.instance.enterChatRoom(widget.roomId);
     _focusNode.addListener(() {
       if (mounted) setState(() {});
     });
@@ -66,7 +68,17 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant ChatRoomScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.roomId != widget.roomId) {
+      PushNotificationService.instance.leaveChatRoom(oldWidget.roomId);
+      PushNotificationService.instance.enterChatRoom(widget.roomId);
+    }
+  }
+
+  @override
   void dispose() {
+    PushNotificationService.instance.leaveChatRoom(widget.roomId);
     _textController.dispose();
     _focusNode.dispose();
     super.dispose();

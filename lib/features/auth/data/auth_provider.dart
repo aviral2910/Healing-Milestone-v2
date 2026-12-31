@@ -367,7 +367,15 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
       _userRepository.clearUserCache(currentUser.uid);
       final userModel = await _userRepository.getUserData(currentUser.uid);
       if (userModel != null && currentState != null) {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.setString(
+            'cached_user_model_${currentUser.uid}',
+            jsonEncode(userModel.toMap()),
+          );
+        } catch (_) {}
         state = AsyncData((state.value ?? const AuthState()).copyWith(userModel: userModel));
+        ref.invalidate(userStreamProvider(currentUser.uid));
       }
     } catch (e) {
       print('Error refreshing user: $e');
@@ -376,7 +384,7 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
 
   Future<Map<String, dynamic>?> waterGratitudeTree() async {
     final currentState = state.value;
-    final currentUser = currentState?.userModel;
+    final currentUser = ref.read(currentUserProvider) ?? currentState?.userModel;
     if (currentUser == null) return null;
 
     final result = await _userRepository.waterGratitudeTree();
@@ -388,7 +396,15 @@ class AuthNotifier extends Notifier<AsyncValue<AuthState>> {
         daysSinceWatered: (result['daysSinceWatered'] as num?)?.toInt() ?? 0,
       );
       _userRepository.clearUserCache(currentUser.userId);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          'cached_user_model_${currentUser.userId}',
+          jsonEncode(updatedUser.toMap()),
+        );
+      } catch (_) {}
       state = AsyncData((state.value ?? const AuthState()).copyWith(userModel: updatedUser));
+      ref.invalidate(userStreamProvider(currentUser.userId));
     }
     return result;
   }
@@ -529,8 +545,12 @@ final currentUserProvider = Provider<UserModel?>((ref) {
   final authState = ref.watch(authProvider).value;
   if (authState?.status == AuthStatus.authenticated &&
       authState?.authUser != null) {
-    // Watch the real-time stream of the user's data
+    // Watch the real-time stream of the user's data, but prefer fresh
+    // authState.userModel while userStream is loading/refreshing after mutations.
     final userStream = ref.watch(userStreamProvider(authState!.authUser!.uid));
+    if (userStream.isLoading || userStream.isRefreshing) {
+      return authState.userModel;
+    }
     return userStream.value ?? authState.userModel;
   }
   return null;

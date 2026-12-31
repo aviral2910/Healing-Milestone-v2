@@ -195,23 +195,42 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                   );
                   final milestones = milestonesAsync.value?.items ?? [];
                   final isCompleted = milestones.isNotEmpty && milestones.first.isClosure;
+                  final isDark = theme.brightness == Brightness.dark;
+                  final primary = theme.colorScheme.primary;
                   if (isCompleted) {
                     return Padding(
                       padding: const EdgeInsets.only(right: 16.0),
                       child: Center(
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: theme.colorScheme.primary.withValues(alpha: 0.5)),
+                            color: primary.withValues(
+                              alpha: isDark ? 0.14 : 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(100),
+                            border: Border.all(
+                              color: primary.withValues(alpha: 0.32),
+                            ),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.verified_rounded, size: 16, color: theme.colorScheme.primary),
-                              const SizedBox(width: 4),
-                              Text('Healed', style: theme.textTheme.labelMedium?.copyWith(color: theme.colorScheme.primary, fontWeight: FontWeight.bold)),
+                              Icon(
+                                Icons.verified_rounded,
+                                size: 14,
+                                color: primary,
+                              ),
+                              const SizedBox(width: 4.5),
+                              Text(
+                                'Completed',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -233,7 +252,19 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
                         );
                         return;
                       }
-                      CompleteJourneyOverlay.show(context, journeyId: widget.journeyId);
+                      final stepCount = milestones
+                          .where((m) => !m.isClosure && !m.isReopening)
+                          .length;
+                      final canShare =
+                          _currentVisibility == MilestoneVisibility.public ||
+                          _currentVisibility == MilestoneVisibility.anonymous;
+                      CompleteJourneyOverlay.show(
+                        context,
+                        journeyId: widget.journeyId,
+                        journeyTitle: resolvedTitle,
+                        checkInCount: stepCount,
+                        canShare: canShare,
+                      );
                     },
                   );
                 },
@@ -436,17 +467,31 @@ class _JourneyDetailScreenState extends ConsumerState<JourneyDetailScreen> {
           final isCompleted = milestones.isNotEmpty && milestones.first.isClosure;
           
           if (isCompleted) {
+            final isDark = theme.brightness == Brightness.dark;
+            final primary = theme.colorScheme.primary;
             return FloatingActionButton.extended(
               onPressed: () {
                 ReopenJourneyOverlay.show(context, journeyId: widget.journeyId);
               },
-              elevation: 8,
+              elevation: 2,
               backgroundColor: theme.colorScheme.surface,
-              foregroundColor: theme.colorScheme.primary,
-              icon: const Icon(Icons.energy_savings_leaf_rounded),
+              foregroundColor: theme.colorScheme.onSurface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(100),
+                side: BorderSide(
+                  color: theme.colorScheme.onSurface.withValues(
+                    alpha: isDark ? 0.16 : 0.12,
+                  ),
+                ),
+              ),
+              icon: Icon(
+                Icons.energy_savings_leaf_rounded,
+                size: 19,
+                color: primary,
+              ),
               label: const Text(
                 'Resume Journey',
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
               ),
             );
           }

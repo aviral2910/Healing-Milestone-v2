@@ -4,8 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:healing_milestones/core/router/app_routes.dart';
 import 'package:healing_milestones/logo/healing_milestone_logo.dart';
-import 'package:healing_milestones/features/settings/presentation/screens/settings_screen.dart';
 import 'package:healing_milestones/features/accessibility/data/accessibility_providers.dart';
+import 'package:healing_milestones/features/notifications/presentation/providers/notifications_provider.dart';
 
 
 class CommonSliverAppBar extends ConsumerWidget {
@@ -29,6 +29,7 @@ class CommonSliverAppBar extends ConsumerWidget {
     if (!isVisible) return const SliverToBoxAdapter(child: SizedBox.shrink());
 
     final theme = Theme.of(context);
+    final unreadBadgeCount = ref.watch(totalNotificationBadgeCountProvider);
 
     return SliverAppBar(
       floating: true,
@@ -78,16 +79,44 @@ class CommonSliverAppBar extends ConsumerWidget {
       actions: [
         if (onSearchTapped != null)
           IconButton(
+            tooltip: 'Search',
             icon: const Icon(Icons.search_rounded),
             color: theme.colorScheme.onSurface,
             onPressed: onSearchTapped,
           ),
         IconButton(
-          icon: const Icon(Icons.more_vert_rounded),
-          color: theme.colorScheme.onSurface,
+          tooltip: 'Notifications',
           onPressed: () {
-            context.push(AppRoutes.settings, extra: MenuContext.home);
+            HapticFeedback.selectionClick();
+            context.push(AppRoutes.notifications);
           },
+          icon: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Icon(
+                Icons.notifications_none_rounded,
+                size: 24,
+                color: theme.colorScheme.onSurface,
+              ),
+              if (unreadBadgeCount > 0)
+                Positioned(
+                  right: -1,
+                  top: -1,
+                  child: Container(
+                    width: 8.5,
+                    height: 8.5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE56B6F),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: theme.scaffoldBackgroundColor,
+                        width: 1.5,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ],
     );

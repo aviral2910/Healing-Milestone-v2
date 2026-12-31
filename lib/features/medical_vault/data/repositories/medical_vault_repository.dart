@@ -9,15 +9,37 @@ import 'package:healing_milestones/core/network/api_client.dart';
 
 import '../models/medical_vault_models.dart';
 import '../models/biomarker_model.dart';
+import '../../presentation/providers/vault_access_provider.dart';
 
 part 'medical_vault_repository.g.dart';
 
 class MedicalVaultRepository {
+  /// In-memory lookup for caregiver attribution (`recordId -> addedByName`) when
+  /// a report was uploaded by an authorized family caregiver.
+  static final Map<String, String> addedByNames = {};
+
   final ApiClient _apiClient;
+  final String? vaultOwnerId;
   final Dio _dio =
       Dio(); // For direct Cloudflare upload without API interceptors
 
-  MedicalVaultRepository(this._apiClient);
+  MedicalVaultRepository(this._apiClient, {this.vaultOwnerId});
+
+  Options? get _vaultOptions => vaultOwnerId == null
+      ? null
+      : Options(headers: {'X-Vault-Owner-Id': vaultOwnerId});
+
+  MedicalRecord _parseRecord(dynamic raw) {
+    final map = Map<String, dynamic>.from(raw as Map);
+    final record = MedicalRecord.fromJson(map);
+    final addedBy = map['addedByName']?.toString().trim();
+    if (addedBy != null && addedBy.isNotEmpty) {
+      addedByNames[record.id] = addedBy;
+    } else {
+      addedByNames.remove(record.id);
+    }
+    return record;
+  }
 
   Future<List<SnapshotTimelineItem>> getMixViewTimeline(
     String viewId, {
@@ -39,7 +61,10 @@ class MedicalVaultRepository {
 
   Future<List<String>> getUniqueTags() async {
     try {
-      final response = await _apiClient.dio.get('/api/reports/tags/unique');
+      final response = await _apiClient.dio.get(
+        '/api/reports/tags/unique',
+        options: _vaultOptions,
+      );
       final List<dynamic> data = response.data;
       return data.cast<String>();
     } catch (e) {
@@ -63,6 +88,7 @@ class MedicalVaultRepository {
       final response = await _apiClient.dio.get(
         '/api/reports/ids',
         queryParameters: queryParams.isNotEmpty ? queryParams : null,
+        options: _vaultOptions,
       );
 
       final List<dynamic> data = response.data;
@@ -78,10 +104,9 @@ class MedicalVaultRepository {
   }) async {
     final response = await _apiClient.dio.get(
       '/api/reports?skip=$skip&limit=$limit',
+      options: _vaultOptions,
     );
-    return (response.data as List)
-        .map((json) => MedicalRecord.fromJson(json))
-        .toList();
+    return (response.data as List).map(_parseRecord).toList();
   }
 
   Future<List<MedicalRecordFile>> uploadFiles(List<PlatformFile> files) async {
@@ -140,6 +165,7 @@ class MedicalVaultRepository {
     final presignedResponse = await _apiClient.dio.post(
       '/api/reports/upload-urls',
       data: {'files': requestFiles},
+      options: _vaultOptions,
     );
 
     final urlsList = presignedResponse.data['urls'] as List;
@@ -201,9 +227,10 @@ class MedicalVaultRepository {
         'category': category,
         'notes': notes,
       },
+      options: _vaultOptions,
     );
 
-    return MedicalRecord.fromJson(response.data);
+    return _parseRecord(response.data);
   }
 
   Future<MedicalRecord> updateReport({
@@ -223,18 +250,29 @@ class MedicalVaultRepository {
         'category': category,
         'notes': notes,
       },
+      options: _vaultOptions,
     );
-    return MedicalRecord.fromJson(response.data);
+    return _parseRecord(response.data);
   }
 
   Future<void> deleteReport(String id) async {
-    await _apiClient.dio.delete('/api/reports/$id');
+    try {
+      await _apiClient.dio.delete('/api/reports/$id', options: _vaultOptions);
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map
+          ? e.response?.data['detail']?.toString()
+          : null;
+      throw Exception(detail ?? 'Could not delete report.');
+    }
   }
 
   // --- Mix Views ---
 
   Future<List<MixView>> getMixViews() async {
-    final response = await _apiClient.dio.get('/api/mix-views');
+    final response = await _apiClient.dio.get(
+      '/api/mix-views',
+      options: _vaultOptions,
+    );
     return (response.data as List)
         .map((json) => MixView.fromJson(json))
         .toList();
@@ -254,6 +292,7 @@ class MedicalVaultRepository {
         'selectedReportIds': selectedReportIds,
         'durationHours': durationHours,
       },
+      options: _vaultOptions,
     );
     return MixView.fromJson(response.data);
   }
@@ -273,12 +312,13 @@ class MedicalVaultRepository {
         'selectedReportIds': selectedReportIds,
         'durationHours': durationHours,
       },
+      options: _vaultOptions,
     );
     return MixView.fromJson(response.data);
   }
 
   Future<void> revokeMixView(String id) async {
-    await _apiClient.dio.delete('/api/mix-views/$id');
+    await _apiClient.dio.delete('/api/mix-views/$id', options: _vaultOptions);
   }
 
   String _getFileType(String fileName) {
@@ -345,6 +385,7 @@ class MedicalVaultRepository {
       final response = await _apiClient.dio.post(
         '/api/reports/$recordId/biomarkers',
         data: biomarkers.map((b) => b.toJson()).toList(),
+        options: _vaultOptions,
       );
       if (response.statusCode == 200) {
         final List<dynamic> data = response.data;
@@ -358,7 +399,15 @@ class MedicalVaultRepository {
 
   Future<void> deleteBiomarker(String biomarkerId) async {
     try {
-      await _apiClient.dio.delete('/api/reports/biomarkers/$biomarkerId');
+      await _apiClient.dio.delete(
+        '/api/reports/biomarkers/$biomarkerId',
+        options: _vaultOptions,
+      );
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map
+          ? e.response?.data['detail']?.toString()
+          : null;
+      throw Exception(detail ?? 'Delete error: ${e.message}');
     } catch (e) {
       throw Exception('Delete error: $e');
     }
@@ -372,6 +421,7 @@ class MedicalVaultRepository {
       final response = await _apiClient.dio.patch(
         '/api/reports/biomarkers/$biomarkerId',
         data: updates,
+        options: _vaultOptions,
       );
       if (response.statusCode == 200) {
         return BiomarkerModel.fromJson(response.data);
@@ -395,6 +445,7 @@ class MedicalVaultRepository {
     try {
       final response = await _apiClient.dio.get(
         '/api/reports/biomarkers/trends',
+        options: _vaultOptions,
       );
       if (response.statusCode == 200) {
         final List<dynamic> data = response.data;
@@ -427,7 +478,11 @@ class MedicalVaultRepository {
 
 @riverpod
 MedicalVaultRepository medicalVaultRepository(Ref ref) {
-  return MedicalVaultRepository(ref.watch(apiClientProvider));
+  final activeVault = ref.watch(activeVaultContextProvider);
+  return MedicalVaultRepository(
+    ref.watch(apiClientProvider),
+    vaultOwnerId: activeVault?.ownerUserId,
+  );
 }
 
 class LabAiQuota {

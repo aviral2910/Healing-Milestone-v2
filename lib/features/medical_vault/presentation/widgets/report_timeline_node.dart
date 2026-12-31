@@ -13,6 +13,7 @@ import 'package:intl/intl.dart';
 import '../../data/models/medical_vault_models.dart';
 import '../../data/models/biomarker_model.dart';
 import '../providers/medical_vault_providers.dart';
+import '../providers/vault_access_provider.dart';
 import 'edit_report_overlay.dart';
 import '../../../../core/services/ai_access_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -1118,9 +1119,38 @@ class ReportTimelineNode extends ConsumerWidget {
                               ),
                             ),
                           ),
+                        if (MedicalVaultRepository.addedByNames[report.id] !=
+                            null)
+                          Padding(
+                            padding: const EdgeInsets.only(
+                              left: 20,
+                              right: 20,
+                              top: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 13,
+                                  color: theme.colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.72),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Added by ${MedicalVaultRepository.addedByNames[report.id]}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.78),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
-                    if (showEditMenu)
+                    if (showEditMenu &&
+                        !ref.watch(isActiveVaultReadOnlyProvider))
                       Positioned(
                         top: -16,
                         right: 16,
@@ -1166,9 +1196,25 @@ class ReportTimelineNode extends ConsumerWidget {
                                 ),
                               );
                               if (confirm == true) {
-                                ref
-                                    .read(medicalRecordsProvider.notifier)
-                                    .deleteReport(report.id);
+                                try {
+                                  await ref
+                                      .read(medicalRecordsProvider.notifier)
+                                      .deleteReport(report.id);
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          e.toString().replaceFirst(
+                                            'Exception: ',
+                                            '',
+                                          ),
+                                        ),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                }
                               }
                             }
                           },

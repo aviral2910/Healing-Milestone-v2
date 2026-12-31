@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -136,6 +137,17 @@ class ChatRepository {
 
     final messageRef = _firestore.collection('chat_rooms').doc(roomId).collection('messages').doc();
     final now = FieldValue.serverTimestamp();
+    final String? checkInLabel = _sharedCheckInSnippet(sharedCheckIn);
+    final String snippet = (text != null && text.isNotEmpty)
+        ? text
+        : (checkInLabel ??
+              (imageUrl != null
+                  ? (isViewOnce ? '⏱️ View Once Photo' : '📷 Image')
+                  : (sharedJourneyId != null
+                        ? '🔗 Shared a Journey'
+                        : (sharedStoryId != null
+                              ? '🔗 Shared a Post'
+                              : '👤 Shared a Profile'))));
 
     await _firestore.runTransaction((transaction) async {
       // 1. READ FIRST: Firestore requires all reads to happen before writes in a transaction
@@ -158,18 +170,6 @@ class ChatRepository {
       });
 
       // 3. WRITE room update
-      final String? checkInLabel = _sharedCheckInSnippet(sharedCheckIn);
-      final snippet = text?.isNotEmpty == true
-          ? text
-          : (checkInLabel ??
-                (imageUrl != null
-                    ? (isViewOnce ? '⏱️ View Once Photo' : '📷 Image')
-                    : (sharedJourneyId != null
-                          ? '🔗 Shared a Journey'
-                          : (sharedStoryId != null
-                                ? '🔗 Shared a Post'
-                                : '👤 Shared a Profile'))));
-
       if (roomDoc.exists) {
         final data = roomDoc.data();
         final participants = List<String>.from(data?['participants'] ?? []);
@@ -189,6 +189,34 @@ class ChatRepository {
         transaction.update(roomRef, updates);
       }
     });
+
+    // Fire-and-forget remote FCM push notification so recipient is alerted even
+    // when the app is backgrounded or closed (never blocks message delivery).
+    unawaited(
+      _notifyMessageSent(
+        roomId: roomId,
+        messageId: messageRef.id,
+        preview: snippet,
+      ),
+    );
+  }
+
+  Future<void> _notifyMessageSent({
+    required String roomId,
+    required String messageId,
+    required String preview,
+  }) async {
+    try {
+      await _apiClient.dio.post(
+        '/api/chat/rooms/$roomId/notify-message',
+        data: {
+          'preview': preview,
+          'messageId': messageId,
+        },
+      );
+    } catch (_) {
+      // Best-effort remote push; do not interrupt messaging UX.
+    }
   }
 
   Future<void> markMessageAsViewed(String roomId, String messageId) async {
