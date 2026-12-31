@@ -1,5 +1,7 @@
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 
 /// Hydration level of the user's Gratitude Tree.
@@ -171,7 +173,7 @@ enum GratitudeTreeStage {
       case TreeHydration.thirsty:
         return 'Water it today to keep its canopy lush.';
       case TreeHydration.dry:
-        return 'Tap revive to water it back into bloom.';
+        return 'Hold to revive and bring it back into bloom.';
     }
   }
 
@@ -217,6 +219,23 @@ class GratitudeTree extends StatefulWidget {
   final int waterTrigger;
   final double size;
 
+  /// Live 0.0..1.0 press-and-hold pour progress driving real-time rain droplets & halo ring.
+  final ValueListenable<double>? pourProgress;
+
+  /// When true (Today & needs water), holding directly on the tree also pours water.
+  final bool canHoldToPour;
+  final VoidCallback? onPourHoldStart;
+  final VoidCallback? onPourHoldEnd;
+
+  /// Called when the user taps or brushes the canopy so the host can surface a calm whisper.
+  final VoidCallback? onCanopyInteract;
+
+  /// Incremented when daily watering completes to release a celebratory blossom & "+5" shimmer.
+  final int rewardTrigger;
+
+  /// Incremented on gentle cues (e.g., quick tap on button or tapping "Watered today").
+  final int nudgeTrigger;
+
   const GratitudeTree({
     super.key,
     required this.gratitudeScore,
@@ -224,6 +243,13 @@ class GratitudeTree extends StatefulWidget {
     this.replayTrigger = 0,
     this.waterTrigger = 0,
     this.size = 268.0,
+    this.pourProgress,
+    this.canHoldToPour = false,
+    this.onPourHoldStart,
+    this.onPourHoldEnd,
+    this.onCanopyInteract,
+    this.rewardTrigger = 0,
+    this.nudgeTrigger = 0,
   });
 
   @override
@@ -238,6 +264,12 @@ class _GratitudeTreeState extends State<GratitudeTree>
 
   /// Beat 1 duration: water droplets fall and soak into soil BEFORE regrow/bloom begins.
   static const Duration _waterSoakDelay = Duration(milliseconds: 1220);
+
+  /// Shortened finish splash when the user just completed a live Press-and-Hold pour.
+  static const Duration _postPourSoakDelay = Duration(milliseconds: 420);
+
+  /// Clean sky corridor right below the AppBar so clouds gather & rain above even the tallest Lush/Bloom crown.
+  static const double _skyHeadroom = 14.0;
 
   /// Staggered wave shedding (dryness 0 -> 1) and wave regrow (dryness 1 -> 0):
   /// - Outer & upper clouds shed completely so bare curved walnut branches are cleanly exposed!
@@ -311,10 +343,29 @@ class _GratitudeTreeState extends State<GratitudeTree>
   late final AnimationController _drynessController;
   late final AnimationController _waterController;
   late final AnimationController _perkController;
+  late final AnimationController _pourLoopController;
+  late final AnimationController _gustController;
+  late final AnimationController _brushReturnController;
+  late final AnimationController _particleController;
+  late final AnimationController _rewardController;
+  late final AnimationController _cloudClearController;
+
+  final math.Random _rng = math.Random();
+  final Stopwatch _particleClock = Stopwatch()..start();
+  final List<_CanopyParticle> _particles = [];
 
   bool _isLoaded = false;
   int _transitionToken = 0;
   int _waterSequenceToken = 0;
+  bool _hadLivePour = false;
+  bool _holdingTreeForPour = false;
+
+  double _gustDirection = 1.0;
+  double _brushTilt = 0.0;
+  double _brushReturnStart = 0.0;
+  double _brushAccumDistance = 0.0;
+  double _brushTotalDistance = 0.0;
+  int _lastBrushHapticMs = 0;
 
   @override
   void initState() {
@@ -340,11 +391,296 @@ class _GratitudeTreeState extends State<GratitudeTree>
       vsync: this,
       duration: const Duration(milliseconds: 950),
     );
+    _pourLoopController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1050),
+    );
+    _gustController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1150),
+    );
+    _brushReturnController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 720),
+    );
+    _particleController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 10),
+    )..addListener(_pruneExpiredParticles);
+    _rewardController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1550),
+    );
+    _cloudClearController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1650),
+    );
+
+    widget.pourProgress?.addListener(_onPourProgressChanged);
+  }
+
+  void _onPourProgressChanged() {
+    final p = widget.pourProgress?.value ?? 0.0;
+    if (p > 0.005) {
+      if (p >= 0.55) {
+        _hadLivePour = true;
+      }
+      if (!_pourLoopController.isAnimating) {
+        _pourLoopController.repeat();
+      }
+    } else if (_pourLoopController.isAnimating) {
+      _pourLoopController.stop();
+    }
+  }
+
+  void _pruneExpiredParticles() {
+    if (_particles.isEmpty) {
+      if (_particleController.isAnimating) {
+        _particleController.stop();
+      }
+      return;
+    }
+    final nowMs = _particleClock.elapsedMilliseconds;
+    _particles.removeWhere((p) => nowMs - p.birthMs >= p.lifeMs);
+    if (_particles.isEmpty && _particleController.isAnimating) {
+      _particleController.stop();
+    }
+  }
+
+  void _ensureParticleTicker() {
+    if (_particles.isNotEmpty && !_particleController.isAnimating) {
+      _particleController.repeat();
+    }
+  }
+
+  List<Color> _activeCanopyPalette() {
+    final dryness = _drynessController.value;
+    final stage = GratitudeTreeStage.fromScore(widget.gratitudeScore);
+    if (dryness > 0.65) {
+      return const [
+        Color(0xFFC4A060),
+        Color(0xFFA88B50),
+        Color(0xFF9C7B44),
+        Color(0xFFD6B26B),
+      ];
+    }
+    if (dryness > 0.25) {
+      return const [
+        Color(0xFF8FB87A),
+        Color(0xFFB5AA6E),
+        Color(0xFFE6C56B),
+        Color(0xFF72A368),
+      ];
+    }
+    if (stage == GratitudeTreeStage.blossoming ||
+        stage == GratitudeTreeStage.fullBloom) {
+      return const [
+        Color(0xFF4ADE80),
+        Color(0xFF6BC084),
+        Color(0xFFF6D365),
+        Color(0xFFFCE7A2),
+        Color(0xFFE8B949),
+      ];
+    }
+    return const [
+      Color(0xFF4ADE80),
+      Color(0xFF6BC084),
+      Color(0xFF86EFAC),
+      Color(0xFFF5D06F),
+    ];
+  }
+
+  void _spawnCanopyBurst(
+    Offset origin, {
+    int count = 9,
+    bool celebratory = false,
+    bool waterSparkle = false,
+  }) {
+    final nowMs = _particleClock.elapsedMilliseconds;
+    final palette = waterSparkle
+        ? const [
+            Color(0xFF7DD3FC),
+            Color(0xFF38BDF8),
+            Color(0xFFBAE6FD),
+            Color(0xFF4ADE80),
+          ]
+        : _activeCanopyPalette();
+    final isDry = _drynessController.value > 0.65;
+
+    // Keep particle count bounded for steady 60fps even on rapid taps
+    if (_particles.length > 42) {
+      _particles.removeRange(0, _particles.length - 32);
+    }
+
+    for (int i = 0; i < count; i++) {
+      final isFirefly = celebratory
+          ? (i % 2 == 0)
+          : waterSparkle
+          ? true
+          : (!isDry && i % 3 == 0);
+      final angle = celebratory
+          ? (-math.pi * 0.85 + (i / math.max(1, count - 1)) * math.pi * 0.70) +
+                (_rng.nextDouble() - 0.5) * 0.25
+          : _rng.nextDouble() * math.pi * 2;
+      final speed = celebratory
+          ? 28.0 + _rng.nextDouble() * 34.0
+          : 16.0 + _rng.nextDouble() * 32.0;
+
+      final vx = math.cos(angle) * speed;
+      final vy = isFirefly
+          ? -(18.0 + _rng.nextDouble() * 28.0)
+          : (math.sin(angle) * speed * 0.6 - 12.0);
+
+      _particles.add(
+        _CanopyParticle(
+          origin: origin +
+              Offset(
+                (_rng.nextDouble() - 0.5) * 18.0,
+                (_rng.nextDouble() - 0.5) * 14.0,
+              ),
+          vx: vx,
+          vy: vy,
+          gravity: isFirefly ? -8.0 : (isDry ? 32.0 : 22.0),
+          swayAmp: isFirefly ? 10.0 : (12.0 + _rng.nextDouble() * 12.0),
+          swayFreq: 2.2 + _rng.nextDouble() * 2.0,
+          phase: _rng.nextDouble() * math.pi * 2,
+          baseRotation: _rng.nextDouble() * math.pi * 2,
+          rotSpeed: (_rng.nextDouble() - 0.5) * 3.2,
+          size: isFirefly
+              ? (2.4 + _rng.nextDouble() * 2.4)
+              : (4.6 + _rng.nextDouble() * 3.0),
+          color: palette[_rng.nextInt(palette.length)],
+          isLeaf: !isFirefly,
+          birthMs: nowMs,
+          lifeMs: celebratory
+              ? (1250 + _rng.nextInt(550))
+              : (1000 + _rng.nextInt(550)),
+        ),
+      );
+    }
+    _ensureParticleTicker();
+  }
+
+  void _handleTreeTap(TapUpDetails details) {
+    if ((widget.pourProgress?.value ?? 0.0) > 0.05) return;
+    HapticFeedback.lightImpact();
+
+    final local = details.localPosition;
+    // Clamp bursts gently inside the visual crown/tree zone
+    final clampedOrigin = Offset(
+      local.dx.clamp(widget.size * 0.18, widget.size * 0.82),
+      local.dy.clamp(widget.size * 0.16, widget.size * 0.82),
+    );
+    _gustDirection = clampedOrigin.dx < widget.size * 0.5 ? 1.0 : -1.0;
+    _gustController.forward(from: 0.0);
+    if (!_perkController.isAnimating) {
+      _perkController.forward(from: 0.0);
+    }
+
+    _spawnCanopyBurst(clampedOrigin, count: 9);
+    widget.onCanopyInteract?.call();
+  }
+
+  void _handleBrushStart(DragStartDetails details) {
+    if ((widget.pourProgress?.value ?? 0.0) > 0.05) return;
+    _brushReturnController.stop();
+    _brushAccumDistance = 0.0;
+    _brushTotalDistance = 0.0;
+  }
+
+  void _handleBrushUpdate(DragUpdateDetails details) {
+    if ((widget.pourProgress?.value ?? 0.0) > 0.05) return;
+    final dx = details.delta.dx;
+    if (dx.abs() < 0.2) return;
+
+    setState(() {
+      _brushTilt = (_brushTilt + dx * 0.00145).clamp(-0.095, 0.095);
+    });
+
+    final step = dx.abs();
+    _brushAccumDistance += step;
+    _brushTotalDistance += step;
+
+    if (_brushAccumDistance >= 24.0) {
+      _brushAccumDistance = 0.0;
+      final local = details.localPosition;
+      final clamped = Offset(
+        local.dx.clamp(widget.size * 0.16, widget.size * 0.84),
+        local.dy.clamp(widget.size * 0.18, widget.size * 0.78),
+      );
+      _spawnCanopyBurst(clamped, count: 2);
+
+      final nowMs = _particleClock.elapsedMilliseconds;
+      if (nowMs - _lastBrushHapticMs >= 165) {
+        _lastBrushHapticMs = nowMs;
+        HapticFeedback.selectionClick();
+      }
+    }
+  }
+
+  void _handleBrushEnd() {
+    if (_brushTilt.abs() > 0.001) {
+      _brushReturnStart = _brushTilt;
+      _brushTilt = 0.0;
+      _brushReturnController.forward(from: 0.0);
+    }
+    if (_brushTotalDistance > 30.0) {
+      widget.onCanopyInteract?.call();
+    }
+    _brushTotalDistance = 0.0;
+  }
+
+  void _handleLongPressStart(LongPressStartDetails details) {
+    if (widget.canHoldToPour && widget.onPourHoldStart != null) {
+      _holdingTreeForPour = true;
+      widget.onPourHoldStart!.call();
+      return;
+    }
+    // Already watered or viewing past -> release a warm golden firefly wave!
+    HapticFeedback.lightImpact();
+    _perkController.forward(from: 0.0);
+    _spawnCanopyBurst(
+      Offset(widget.size * 0.50, widget.size * 0.42),
+      count: 12,
+      celebratory: true,
+    );
+    widget.onCanopyInteract?.call();
+  }
+
+  void _handleLongPressEnd() {
+    if (_holdingTreeForPour) {
+      _holdingTreeForPour = false;
+      widget.onPourHoldEnd?.call();
+    }
   }
 
   @override
   void didUpdateWidget(covariant GratitudeTree oldWidget) {
     super.didUpdateWidget(oldWidget);
+
+    if (oldWidget.pourProgress != widget.pourProgress) {
+      oldWidget.pourProgress?.removeListener(_onPourProgressChanged);
+      widget.pourProgress?.addListener(_onPourProgressChanged);
+      _onPourProgressChanged();
+    }
+
+    if (oldWidget.rewardTrigger != widget.rewardTrigger) {
+      _rewardController.forward(from: 0.0);
+      _spawnCanopyBurst(
+        Offset(widget.size * 0.50, widget.size * 0.38),
+        count: 14,
+        celebratory: true,
+      );
+    }
+
+    if (oldWidget.nudgeTrigger != widget.nudgeTrigger) {
+      _perkController.forward(from: 0.0);
+      _spawnCanopyBurst(
+        Offset(widget.size * 0.50, widget.size * 0.36),
+        count: 7,
+        waterSparkle: true,
+      );
+    }
 
     final bool wateredNow = oldWidget.waterTrigger != widget.waterTrigger;
     final bool hydrationChanged = oldWidget.hydration != widget.hydration;
@@ -353,14 +689,18 @@ class _GratitudeTreeState extends State<GratitudeTree>
     final bool stageChanged = oldStage != newStage;
 
     if (wateredNow) {
+      final bool usedLivePour = _hadLivePour;
+      _hadLivePour = false;
       // 2-BEAT SEQUENCE:
       // Beat 1: Water droplets fall over bare branches & soak into soil FIRST (tree waits!).
-      // Beat 2: After water finishes soaking in, green foliage visibly regrows wave-by-wave
-      //         over the branches, then golden blossoms bloom open & any stage growth runs!
+      //         When preceded by a live Press-and-Hold cloud pour, the raincloud parts into a
+      //         warm golden sunbreak while the last shower soaks in and green leaves regrow!
       _runWaterThenReviveSequence(
         targetHydration: widget.hydration,
         targetStage: newStage,
         stageChanged: stageChanged,
+        soakDelay: usedLivePour ? _postPourSoakDelay : _waterSoakDelay,
+        triggerCloudClear: usedLivePour,
       );
       return;
     }
@@ -393,14 +733,24 @@ class _GratitudeTreeState extends State<GratitudeTree>
     required TreeHydration targetHydration,
     required GratitudeTreeStage targetStage,
     required bool stageChanged,
+    Duration soakDelay = _waterSoakDelay,
+    bool triggerCloudClear = false,
   }) async {
     final seqToken = ++_waterSequenceToken;
 
-    // Beat 1: Water showers onto the dry branches and ripples into the roots
+    // Beat 1: Water showers onto the branches and ripples into the roots
     _waterController.forward(from: 0.0);
+    if (triggerCloudClear) {
+      _cloudClearController.forward(from: 0.0);
+    }
 
-    await Future<void>.delayed(_waterSoakDelay);
+    await Future<void>.delayed(soakDelay);
     if (!mounted || seqToken != _waterSequenceToken) return;
+
+    // If triggered externally (e.g., UAT Test Water / check-in), part the shower cloud into sunbreak
+    if (!triggerCloudClear) {
+      _cloudClearController.forward(from: 0.0);
+    }
 
     // Beat 2: Water has finished soaking in -> perk up, regrow green leaves wave-by-wave -> bloom!
     _perkController.forward(from: 0.0);
@@ -791,11 +1141,19 @@ class _GratitudeTreeState extends State<GratitudeTree>
 
   @override
   void dispose() {
+    widget.pourProgress?.removeListener(_onPourProgressChanged);
+    _particleController.removeListener(_pruneExpiredParticles);
     _lottieController.dispose();
     _breezeController.dispose();
     _drynessController.dispose();
     _waterController.dispose();
     _perkController.dispose();
+    _pourLoopController.dispose();
+    _gustController.dispose();
+    _brushReturnController.dispose();
+    _particleController.dispose();
+    _rewardController.dispose();
+    _cloudClearController.dispose();
     super.dispose();
   }
 
@@ -805,42 +1163,42 @@ class _GratitudeTreeState extends State<GratitudeTree>
     final isDark = theme.brightness == Brightness.dark;
     final stage = GratitudeTreeStage.fromScore(widget.gratitudeScore);
     final bool isFullBloom = stage == GratitudeTreeStage.fullBloom;
+    final int hour = DateTime.now().hour;
+    final _TreeTimeOfDay timeOfDay = (hour >= 5 && hour < 12)
+        ? _TreeTimeOfDay.morning
+        : (hour >= 12 && hour < 18)
+        ? _TreeTimeOfDay.day
+        : _TreeTimeOfDay.evening;
 
-    final Color ambientGlow = widget.hydration == TreeHydration.dry
+    final Color baseGlow = widget.hydration == TreeHydration.dry
         ? const Color(0xFFD48B54)
         : widget.hydration == TreeHydration.thirsty
         ? const Color(0xFFCBB26A)
         : (stage == GratitudeTreeStage.blossoming || isFullBloom)
         ? theme.colorScheme.primary
+        : timeOfDay == _TreeTimeOfDay.morning
+        ? const Color(0xFFE9C46A)
+        : timeOfDay == _TreeTimeOfDay.evening
+        ? const Color(0xFFD4AF37)
         : const Color(0xFF4ADE80);
 
+    final listenables = <Listenable>[
+      _breezeController,
+      _waterController,
+      _perkController,
+      _pourLoopController,
+      _gustController,
+      _brushReturnController,
+      _particleController,
+      _rewardController,
+      _cloudClearController,
+      if (widget.pourProgress != null) widget.pourProgress!,
+    ];
+
     return SizedBox(
-      width: widget.size,
-      height: widget.size,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Soft atmospheric radial glow grounding the tree stage
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    center: const Alignment(0, 0.08),
-                    radius: 0.54,
-                    colors: [
-                      ambientGlow.withValues(alpha: isDark ? 0.12 : 0.09),
-                      ambientGlow.withValues(alpha: isDark ? 0.03 : 0.02),
-                      Colors.transparent,
-                    ],
-                    stops: const [0.0, 0.55, 1.0],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          AnimatedBuilder(
+      width: double.infinity,
+      height: widget.size + _skyHeadroom,
+      child: AnimatedBuilder(
         animation: _drynessController,
         builder: (context, _) {
           final dryness = _drynessController.value;
@@ -861,52 +1219,182 @@ class _GratitudeTreeState extends State<GratitudeTree>
           );
 
           return AnimatedBuilder(
-            animation: Listenable.merge([
-              _breezeController,
-              _waterController,
-              _perkController,
-            ]),
+            animation: Listenable.merge(listenables),
             builder: (context, child) {
               final waterProgress = _waterController.value;
               final perkProgress = _perkController.value;
+              final pourVal = (widget.pourProgress?.value ?? 0.0).clamp(
+                0.0,
+                1.0,
+              );
+              final gustT = _gustController.value;
+              final returnT = _brushReturnController.value;
 
-              final double droopAngle = dryness * 0.018;
+              final Color ambientGlow =
+                  Color.lerp(baseGlow, const Color(0xFF38BDF8), pourVal) ??
+                  baseGlow;
+              final double glowAlpha =
+                  (isDark ? 0.12 : 0.09) + pourVal * (isDark ? 0.13 : 0.10);
+
+              final double droopAngle =
+                  dryness * 0.018 * (1.0 - pourVal * 0.45);
               final double breezeAmp = isFullBloom
                   ? (dryness > 0.7 ? 0.004 : 0.0)
                   : (0.013 * (1.0 - dryness * 0.65));
               final double breezeAngle =
                   math.sin(_breezeController.value * math.pi * 2) * breezeAmp;
 
+              final double gustAngle = gustT > 0.0 && gustT < 1.0
+                  ? _gustDirection *
+                        math.sin(gustT * math.pi * 2.5) *
+                        math.pow(1.0 - gustT, 1.8) *
+                        0.055
+                  : 0.0;
+
+              final double springReturnAngle = returnT > 0.0 && returnT < 1.0
+                  ? _brushReturnStart *
+                        math.cos(returnT * math.pi * 1.5) *
+                        math.pow(1.0 - returnT, 1.7)
+                  : 0.0;
+
               final double perkBounce = perkProgress > 0 && perkProgress < 1
                   ? math.sin(perkProgress * math.pi) * 0.036
                   : 0.0;
-              final double scale = (1.0 - dryness * 0.02) + perkBounce;
+              final double pourLift = pourVal * 0.022;
+              final double scale =
+                  (1.0 - dryness * 0.02) + perkBounce + pourLift;
 
               return Stack(
-                alignment: Alignment.center,
+                alignment: Alignment.topCenter,
+                clipBehavior: Clip.none,
                 children: [
-                  Transform.scale(
-                    scale: scale,
-                    alignment: const Alignment(0, 0.84),
-                    child: Transform.rotate(
-                      angle: droopAngle + breezeAngle,
-                      alignment: const Alignment(0, 0.84),
-                      child: child,
+                  // Layer 1: Centered Tree Stage (shifted cleanly below the high sky corridor)
+                  Positioned(
+                    top: _skyHeadroom,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTapUp: _handleTreeTap,
+                      onHorizontalDragStart: _handleBrushStart,
+                      onHorizontalDragUpdate: _handleBrushUpdate,
+                      onHorizontalDragEnd: (_) => _handleBrushEnd(),
+                      onHorizontalDragCancel: _handleBrushEnd,
+                      onLongPressStart: _handleLongPressStart,
+                      onLongPressEnd: (_) => _handleLongPressEnd(),
+                      onLongPressCancel: _handleLongPressEnd,
+                      child: SizedBox(
+                        width: widget.size,
+                        height: widget.size,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Soft time-of-day & hydration radial glow grounding the tree stage
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: RadialGradient(
+                                      center: const Alignment(0, 0.08),
+                                      radius: 0.54 + pourVal * 0.06,
+                                      colors: [
+                                        ambientGlow.withValues(
+                                          alpha: glowAlpha,
+                                        ),
+                                        ambientGlow.withValues(
+                                          alpha: glowAlpha * 0.28,
+                                        ),
+                                        Colors.transparent,
+                                      ],
+                                      stops: const [0.0, 0.55, 1.0],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+
+                            // Subtle time-of-day floating fireflies / morning light motes
+                            if (dryness < 0.65 &&
+                                stage != GratitudeTreeStage.seed)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: _AtmosphereOverlayPainter(
+                                      progress: _breezeController.value,
+                                      timeOfDay: timeOfDay,
+                                      stage: stage,
+                                      intensity: (1.0 - dryness / 0.65).clamp(
+                                        0.0,
+                                        1.0,
+                                      ),
+                                      isDark: isDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            // Animated living Lottie tree
+                            Transform.scale(
+                              scale: scale,
+                              alignment: const Alignment(0, 0.84),
+                              child: Transform.rotate(
+                                angle:
+                                    droopAngle +
+                                    breezeAngle +
+                                    gustAngle +
+                                    _brushTilt +
+                                    springReturnAngle,
+                                alignment: const Alignment(0, 0.84),
+                                child: child,
+                              ),
+                            ),
+
+                            // Fallen dry leaves resting on the dry soil + last leaves fluttering down
+                            if (dryness > 0.50 &&
+                                stage != GratitudeTreeStage.seed)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: _DryLeavesPainter(
+                                      progress: _breezeController.value,
+                                      intensity: ((dryness - 0.50) / 0.50)
+                                          .clamp(0.0, 1.0),
+                                      stage: stage,
+                                    ),
+                                  ),
+                                ),
+                              ),
+
+                            // Localized interactive leaf / petal / firefly bursts from taps & brushes
+                            if (_particles.isNotEmpty)
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter: _CanopyBurstPainter(
+                                      particles: _particles,
+                                      nowMs:
+                                          _particleClock.elapsedMilliseconds,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
 
-                  // Fallen dry leaves resting on the dry soil + last leaves fluttering down
-                  if (dryness > 0.50 && stage != GratitudeTreeStage.seed)
+                  // Layer 2: Full-bleed Sky & Weather Overlay (spans edge-to-edge right below the AppBar)
+                  // Real-time Press-and-Hold Cloud Gathering from both screen edges -> Rain Shower
+                  if (pourVal > 0.005 && !_cloudClearController.isAnimating)
                     Positioned.fill(
                       child: IgnorePointer(
                         child: CustomPaint(
-                          painter: _DryLeavesPainter(
-                            progress: _breezeController.value,
-                            intensity: ((dryness - 0.50) / 0.50).clamp(
-                              0.0,
-                              1.0,
-                            ),
-                            stage: stage,
+                          painter: _LivePourPainter(
+                            pourProgress: pourVal,
+                            loopProgress: _pourLoopController.value,
+                            treeSize: widget.size,
+                            skyHeadroom: _skyHeadroom,
+                            isDark: isDark,
                           ),
                         ),
                       ),
@@ -917,7 +1405,45 @@ class _GratitudeTreeState extends State<GratitudeTree>
                     Positioned.fill(
                       child: IgnorePointer(
                         child: CustomPaint(
-                          painter: _WaterShowerPainter(progress: waterProgress),
+                          painter: _WaterShowerPainter(
+                            progress: waterProgress,
+                            showOverheadCloud:
+                                !_cloudClearController.isAnimating &&
+                                pourVal <= 0.005,
+                            treeSize: widget.size,
+                            skyHeadroom: _skyHeadroom,
+                            isDark: isDark,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // Finale: Raincloud parts outward toward both screen edges into a golden sunbreak
+                  if (_cloudClearController.isAnimating)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _CloudClearSunbreakPainter(
+                            progress: _cloudClearController.value,
+                            treeSize: widget.size,
+                            skyHeadroom: _skyHeadroom,
+                            isDark: isDark,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // Celebratory floating "+5" gratitude shimmer on watering completion
+                  if (_rewardController.isAnimating)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _RewardFloatPainter(
+                            progress: _rewardController.value,
+                            skyHeadroom: _skyHeadroom,
+                            accentColor: theme.colorScheme.primary,
+                            isDark: isDark,
+                          ),
                         ),
                       ),
                     ),
@@ -927,8 +1453,6 @@ class _GratitudeTreeState extends State<GratitudeTree>
             child: lottieTree,
           );
         },
-      ),
-        ],
       ),
     );
   }
@@ -1051,27 +1575,90 @@ class _DryLeavesPainter extends CustomPainter {
   }
 }
 
-/// Beat 1 painter: sparkling water droplets falling onto the tree & soaking ripples at the roots.
+/// Beat 1 painter: sparkling water droplets falling from the high sky cloud & soaking ripples at roots.
 class _WaterShowerPainter extends CustomPainter {
   final double progress;
+  final bool showOverheadCloud;
+  final double treeSize;
+  final double skyHeadroom;
+  final bool isDark;
 
-  const _WaterShowerPainter({required this.progress});
+  const _WaterShowerPainter({
+    required this.progress,
+    this.showOverheadCloud = false,
+    required this.treeSize,
+    required this.skyHeadroom,
+    this.isDark = true,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
+    final waterBright = isDark
+        ? const Color(0xFF7DD3FC)
+        : const Color(0xFF0284C7);
+    final cx = size.width * 0.50;
+    const cloudY = 29.0;
+    final cloudW = treeSize * 0.48;
+    const cloudH = 45.0;
+    const dropStartY = cloudY + cloudH * 0.34;
+    final groundY = skyHeadroom + treeSize * 0.91;
+
+    // When watering is triggered externally (e.g., check-in or UAT Test Water), gather a brief cloud from both sides
+    if (showOverheadCloud) {
+      final gatherT = (progress / 0.22).clamp(0.0, 1.0);
+      final gatherEased = Curves.easeOutCubic.transform(gatherT);
+      final fadeOut = progress > 0.76 ? (1.0 - progress) / 0.24 : 1.0;
+      final cloudAlpha = gatherEased * fadeOut;
+
+      if (gatherT < 0.95) {
+        final bankX = (size.width * 0.48) * (1.0 - gatherEased);
+        final wispAlpha = (1.0 - gatherT) * gatherEased * 0.85;
+        _drawStylizedCloud(
+          canvas,
+          center: Offset(cx - bankX, cloudY + 2.0),
+          width: cloudW * 0.74,
+          height: cloudH * 0.74,
+          rainCharge: 0.45,
+          opacity: wispAlpha,
+          isDark: isDark,
+        );
+        _drawStylizedCloud(
+          canvas,
+          center: Offset(cx + bankX, cloudY + 1.0),
+          width: cloudW * 0.72,
+          height: cloudH * 0.72,
+          rainCharge: 0.45,
+          opacity: wispAlpha,
+          isDark: isDark,
+        );
+      }
+
+      if (cloudAlpha > 0.01) {
+        _drawStylizedCloud(
+          canvas,
+          center: Offset(cx, cloudY),
+          width: cloudW * (0.78 + 0.22 * gatherEased),
+          height: cloudH * (0.78 + 0.22 * gatherEased),
+          rainCharge: progress < 0.68 ? 0.88 : 0.40,
+          opacity: cloudAlpha * 0.95,
+          isDark: isDark,
+        );
+      }
+    }
+
     const drops = [
-      (0.30, 0.06, 0.56, 0.00, 1.0),
-      (0.41, 0.03, 0.48, 0.05, 1.1),
-      (0.50, 0.05, 0.54, 0.10, 1.05),
-      (0.60, 0.04, 0.50, 0.04, 1.12),
-      (0.70, 0.08, 0.58, 0.13, 0.95),
-      (0.35, 0.12, 0.74, 0.17, 0.92),
-      (0.53, 0.10, 0.80, 0.21, 1.0),
-      (0.65, 0.12, 0.76, 0.15, 0.94),
-      (0.46, 0.16, 0.86, 0.25, 0.88),
+      (-0.16, 0.56, 0.00, 0.96),
+      (-0.08, 0.50, 0.05, 1.08),
+      (0.00, 0.55, 0.10, 1.04),
+      (0.09, 0.52, 0.04, 1.10),
+      (0.16, 0.58, 0.13, 0.94),
+      (-0.12, 0.74, 0.17, 0.92),
+      (0.03, 0.82, 0.21, 1.00),
+      (0.13, 0.76, 0.15, 0.94),
+      (-0.04, 0.86, 0.25, 0.90),
     ];
 
-    for (final (xf, startYf, endYf, delay, sc) in drops) {
+    for (final (xRel, endFrac, delay, sc) in drops) {
       final localT = ((progress - delay) / 0.52).clamp(0.0, 1.0);
       if (localT <= 0.0 || localT >= 1.0) continue;
 
@@ -1079,30 +1666,18 @@ class _WaterShowerPainter extends CustomPainter {
           ? localT / 0.18
           : (localT > 0.78 ? (1.0 - localT) / 0.22 : 1.0);
 
-      final x = size.width * xf;
-      final y = size.height *
-          (startYf + (endYf - startYf) * Curves.easeInQuad.transform(localT));
+      final x = cx + treeSize * xRel;
+      final endY = skyHeadroom + treeSize * endFrac;
+      final y =
+          dropStartY + (endY - dropStartY) * Curves.easeInQuad.transform(localT);
 
-      canvas.save();
-      canvas.translate(x, y);
-      canvas.scale(sc);
-
-      final dropPath = Path()
-        ..moveTo(0, -8.5)
-        ..cubicTo(4.2, -2.0, 4.8, 2.6, 0, 5.5)
-        ..cubicTo(-4.8, 2.6, -4.2, -2.0, 0, -8.5)
-        ..close();
-
-      canvas.drawPath(
-        dropPath,
-        Paint()..color = const Color(0xFF7DD3FC).withValues(alpha: alpha * 0.90),
+      _drawRaindrop(
+        canvas,
+        pos: Offset(x, y),
+        scale: sc,
+        color: waterBright,
+        alpha: alpha * 0.90,
       );
-      canvas.drawCircle(
-        const Offset(-1.2, 0.8),
-        1.2,
-        Paint()..color = Colors.white.withValues(alpha: alpha * 0.78),
-      );
-      canvas.restore();
     }
 
     for (int i = 0; i < 2; i++) {
@@ -1111,10 +1686,10 @@ class _WaterShowerPainter extends CustomPainter {
 
       final eased = Curves.easeOutCubic.transform(rippleT);
       final alpha = (1.0 - rippleT) * 0.62;
-      final rx = size.width * (0.11 + eased * 0.25);
-      final ry = size.height * (0.018 + eased * 0.032);
+      final rx = treeSize * (0.11 + eased * 0.25);
+      final ry = treeSize * (0.018 + eased * 0.032);
       final rect = Rect.fromCenter(
-        center: Offset(size.width * 0.5, size.height * 0.91),
+        center: Offset(cx, groundY),
         width: rx * 2,
         height: ry * 2,
       );
@@ -1124,13 +1699,866 @@ class _WaterShowerPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.1 * (1.0 - rippleT * 0.45)
-          ..color = const Color(0xFF7DD3FC).withValues(alpha: alpha),
+          ..color = waterBright.withValues(alpha: alpha),
       );
     }
   }
 
   @override
   bool shouldRepaint(covariant _WaterShowerPainter oldDelegate) {
-    return oldDelegate.progress != progress;
+    return oldDelegate.progress != progress ||
+        oldDelegate.showOverheadCloud != showOverheadCloud ||
+        oldDelegate.treeSize != treeSize ||
+        oldDelegate.skyHeadroom != skyHeadroom ||
+        oldDelegate.isDark != isDark;
+  }
+}
+
+enum _TreeTimeOfDay { morning, day, evening }
+
+/// Subtle time-of-day drifting fireflies (evening/night) or warm morning sunlight motes.
+class _AtmosphereOverlayPainter extends CustomPainter {
+  final double progress;
+  final _TreeTimeOfDay timeOfDay;
+  final GratitudeTreeStage stage;
+  final double intensity;
+  final bool isDark;
+
+  const _AtmosphereOverlayPainter({
+    required this.progress,
+    required this.timeOfDay,
+    required this.stage,
+    required this.intensity,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bool isSmall = stage == GratitudeTreeStage.sapling;
+    final bool isYoung = stage == GratitudeTreeStage.youngTree;
+    final double yShift = isSmall ? 0.24 : (isYoung ? 0.12 : 0.0);
+    final double xSpread = isSmall ? 0.62 : (isYoung ? 0.80 : 1.0);
+
+    final motes = timeOfDay == _TreeTimeOfDay.evening
+        ? const [
+            (0.24, 0.36, 0.00, 10.0, 2.3),
+            (0.76, 0.34, 0.22, -11.0, 2.6),
+            (0.32, 0.54, 0.45, 9.0, 2.0),
+            (0.70, 0.50, 0.68, -9.0, 2.2),
+            (0.48, 0.22, 0.31, 8.0, 2.4),
+            (0.58, 0.62, 0.82, -7.0, 1.9),
+          ]
+        : timeOfDay == _TreeTimeOfDay.morning
+        ? const [
+            (0.28, 0.52, 0.05, 8.0, 2.0),
+            (0.44, 0.38, 0.30, -7.0, 2.2),
+            (0.64, 0.46, 0.58, 9.0, 1.9),
+            (0.74, 0.32, 0.78, -6.0, 2.1),
+          ]
+        : const [
+            (0.30, 0.42, 0.12, 7.0, 1.8),
+            (0.68, 0.38, 0.54, -7.0, 1.9),
+            (0.50, 0.26, 0.80, 6.0, 1.7),
+          ];
+
+    final Color moteColor = timeOfDay == _TreeTimeOfDay.evening
+        ? const Color(0xFFFDE68A)
+        : timeOfDay == _TreeTimeOfDay.morning
+        ? const Color(0xFFF6D365)
+        : const Color(0xFFBBF7D0);
+
+    final double baseAlpha = timeOfDay == _TreeTimeOfDay.evening
+        ? (isDark ? 0.82 : 0.55)
+        : (isDark ? 0.52 : 0.36);
+
+    for (final (xf, yf, phase, driftX, radius) in motes) {
+      final t = (progress + phase) % 1.0;
+      final pulse = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(t * math.pi * 2));
+      final alpha = pulse * baseAlpha * intensity;
+      if (alpha <= 0.01) continue;
+
+      final adjustedXf = 0.5 + (xf - 0.5) * xSpread;
+      final adjustedYf = (yf + yShift).clamp(0.18, 0.84);
+      final x = size.width * adjustedXf + math.sin(t * math.pi * 2) * driftX;
+      final y =
+          size.height * adjustedYf +
+          (timeOfDay == _TreeTimeOfDay.morning
+              ? (0.5 - t) * 18.0
+              : math.cos(t * math.pi * 2) * 8.0);
+
+      // Soft outer halo
+      canvas.drawCircle(
+        Offset(x, y),
+        radius * 2.5,
+        Paint()..color = moteColor.withValues(alpha: alpha * 0.24),
+      );
+      // Warm core
+      canvas.drawCircle(
+        Offset(x, y),
+        radius,
+        Paint()..color = moteColor.withValues(alpha: alpha),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AtmosphereOverlayPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.timeOfDay != timeOfDay ||
+        oldDelegate.stage != stage ||
+        oldDelegate.intensity != intensity ||
+        oldDelegate.isDark != isDark;
+  }
+}
+
+/// Builds a sculpted, smooth 4-lobe organic cloud silhouette centered at [center].
+Path _buildCloudPath(Offset center, double w, double h) {
+  final cx = center.dx;
+  final cy = center.dy;
+  final bottomY = cy + h * 0.36;
+
+  return Path()
+    ..moveTo(cx - w * 0.34, bottomY)
+    // Left rounded puff
+    ..cubicTo(
+      cx - w * 0.51,
+      bottomY,
+      cx - w * 0.51,
+      cy - h * 0.08,
+      cx - w * 0.33,
+      cy - h * 0.09,
+    )
+    // Left-center upper dome
+    ..cubicTo(
+      cx - w * 0.34,
+      cy - h * 0.36,
+      cx - w * 0.14,
+      cy - h * 0.46,
+      cx - w * 0.03,
+      cy - h * 0.30,
+    )
+    // Center-right main crown dome
+    ..cubicTo(
+      cx + w * 0.05,
+      cy - h * 0.54,
+      cx + w * 0.31,
+      cy - h * 0.45,
+      cx + w * 0.31,
+      cy - h * 0.10,
+    )
+    // Right rounded puff
+    ..cubicTo(
+      cx + w * 0.50,
+      cy - h * 0.10,
+      cx + w * 0.51,
+      bottomY,
+      cx + w * 0.34,
+      bottomY,
+    )
+    // Smooth softly curved rain belly
+    ..quadraticBezierTo(cx, bottomY + h * 0.05, cx - w * 0.34, bottomY)
+    ..close();
+}
+
+/// Paints a volumetric layered raincloud that shifts smoothly from soft silver mist
+/// (`rainCharge = 0`) to luminous rain-heavy slate-sky blue (`rainCharge = 1`).
+void _drawStylizedCloud(
+  Canvas canvas, {
+  required Offset center,
+  required double width,
+  required double height,
+  required double rainCharge,
+  required double opacity,
+  required bool isDark,
+}) {
+  if (opacity <= 0.01 || width <= 2.0 || height <= 2.0) return;
+
+  final charge = rainCharge.clamp(0.0, 1.0);
+  final cloudPath = _buildCloudPath(center, width, height);
+  final bounds = Rect.fromCenter(
+    center: center,
+    width: width * 1.12,
+    height: height * 1.16,
+  );
+
+  // 1. Diffused atmospheric glow / soft depth halo behind the cloud
+  final Color haloColor = isDark
+      ? Color.lerp(
+          const Color(0xFF94A3B8),
+          const Color(0xFF38BDF8),
+          charge,
+        )!
+      : Color.lerp(
+          const Color(0xFF94A3B8),
+          const Color(0xFF0284C7),
+          charge,
+        )!;
+  canvas.drawPath(
+    cloudPath.shift(const Offset(0, 3.0)),
+    Paint()
+      ..color = haloColor.withValues(alpha: opacity * (isDark ? 0.24 : 0.20))
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9.0),
+  );
+
+  // 2. Main volumetric top-to-bottom gradient body
+  final Color topColor = isDark
+      ? Color.lerp(
+          const Color(0xFFE2E8F0),
+          const Color(0xFFC8E9FA),
+          charge,
+        )!
+      : Color.lerp(
+          const Color(0xFFFFFFFF),
+          const Color(0xFFE0F2FE),
+          charge,
+        )!;
+  final Color midColor = isDark
+      ? Color.lerp(
+          const Color(0xFF94A3B8),
+          const Color(0xFF4F8DB5),
+          charge,
+        )!
+      : Color.lerp(
+          const Color(0xFFE2E8F0),
+          const Color(0xFF7DD3FC),
+          charge,
+        )!;
+  final Color bellyColor = isDark
+      ? Color.lerp(
+          const Color(0xFF5B6B80),
+          const Color(0xFF1D4E78),
+          charge,
+        )!
+      : Color.lerp(
+          const Color(0xFFCBD5E1),
+          const Color(0xFF0369A1),
+          charge,
+        )!;
+
+  final bodyPaint = Paint()
+    ..shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [
+        topColor.withValues(alpha: opacity * 0.96),
+        midColor.withValues(alpha: opacity * 0.94),
+        bellyColor.withValues(alpha: opacity * 0.94),
+      ],
+      stops: const [0.0, 0.56, 1.0],
+    ).createShader(bounds);
+  canvas.drawPath(cloudPath, bodyPaint);
+
+  // 3. Clipped volumetric inner puff highlight + luminous rain-ready belly shimmer
+  canvas.save();
+  canvas.clipPath(cloudPath);
+
+  // Soft sunlit upper-dome highlight for 3D puff depth
+  canvas.drawOval(
+    Rect.fromCenter(
+      center: Offset(center.dx + width * 0.08, center.dy - height * 0.24),
+      width: width * 0.52,
+      height: height * 0.44,
+    ),
+    Paint()
+      ..color = Colors.white.withValues(
+        alpha: opacity * (isDark ? 0.22 : 0.45) * (1.0 - charge * 0.35),
+      )
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0),
+  );
+
+  // Subtle glowing aqua rain-mist band along the bottom belly when ready to pour
+  if (charge > 0.05) {
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(center.dx, center.dy + height * 0.36),
+        width: width * 0.78,
+        height: height * 0.26,
+      ),
+      Paint()
+        ..color = const Color(0xFF7DD3FC).withValues(
+          alpha: opacity * charge * (isDark ? 0.36 : 0.28),
+        )
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.0),
+    );
+  }
+  canvas.restore();
+
+  // 4. Delicate luminous top rim contour for crispness on both dark & light themes
+  canvas.drawPath(
+    cloudPath,
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9
+      ..color = (isDark ? const Color(0xFFE0F2FE) : const Color(0xFF0284C7))
+          .withValues(alpha: opacity * (isDark ? 0.28 : 0.18)),
+  );
+}
+
+/// Paints a crisp sparkling teardrop with a subtle vertical motion trail.
+void _drawRaindrop(
+  Canvas canvas, {
+  required Offset pos,
+  required double scale,
+  required Color color,
+  required double alpha,
+}) {
+  if (alpha <= 0.01) return;
+
+  // Delicate falling streak above the teardrop
+  canvas.drawLine(
+    Offset(pos.dx, pos.dy - 14.0 * scale),
+    Offset(pos.dx, pos.dy - 5.0 * scale),
+    Paint()
+      ..strokeWidth = 1.2 * scale
+      ..strokeCap = StrokeCap.round
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withValues(alpha: 0.0),
+          color.withValues(alpha: alpha * 0.48),
+        ],
+      ).createShader(
+        Rect.fromLTRB(
+          pos.dx - 2,
+          pos.dy - 14.0 * scale,
+          pos.dx + 2,
+          pos.dy - 5.0 * scale,
+        ),
+      ),
+  );
+
+  canvas.save();
+  canvas.translate(pos.dx, pos.dy);
+  canvas.scale(scale);
+
+  final dropPath = Path()
+    ..moveTo(0, -7.8)
+    ..cubicTo(3.6, -1.8, 4.1, 2.4, 0, 5.1)
+    ..cubicTo(-4.1, 2.4, -3.6, -1.8, 0, -7.8)
+    ..close();
+
+  canvas.drawPath(dropPath, Paint()..color = color.withValues(alpha: alpha));
+  canvas.drawCircle(
+    const Offset(-1.0, 0.7),
+    1.05,
+    Paint()..color = Colors.white.withValues(alpha: alpha * 0.82),
+  );
+  canvas.restore();
+}
+
+/// Real-time Press-and-Hold Cloud-Forming & Rain Ritual painter:
+/// - Phase 1 (0% -> 40%): Soft mist wisps drift inward above the crown and coalesce into a raincloud
+/// - Phase 2 (34% -> 100%): Rain pours directly from the underside of the cloud with root ripples below
+class _LivePourPainter extends CustomPainter {
+  final double pourProgress;
+  final double loopProgress;
+  final double treeSize;
+  final double skyHeadroom;
+  final bool isDark;
+
+  const _LivePourPainter({
+    required this.pourProgress,
+    required this.loopProgress,
+    required this.treeSize,
+    required this.skyHeadroom,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final waterBright = isDark
+        ? const Color(0xFF7DD3FC)
+        : const Color(0xFF0284C7);
+
+    // Phase 1: Cloud banks sweep in from both edges of the screen right below the AppBar (0.0 -> 0.44)
+    final double gatherT = (pourProgress / 0.44).clamp(0.0, 1.0);
+    final double gatherEased = Curves.easeOutCubic.transform(gatherT);
+    // Phase 2: Rain builds steadily from the underside of the high cloud (0.34 -> 1.0)
+    final double rainT = ((pourProgress - 0.34) / 0.66).clamp(0.0, 1.0);
+
+    final double bobY =
+        math.sin(loopProgress * math.pi * 2) * (1.6 + rainT * 1.1);
+    final double cx = size.width * 0.50;
+    final double cloudY = 29.0 + bobY;
+    final double baseW = treeSize * 0.48;
+    const double baseH = 45.0;
+    final double groundY = skyHeadroom + treeSize * 0.905;
+
+    // 1. Edge-to-edge rolling cloud banks sweeping inward from left & right edges below the AppBar
+    if (gatherT < 0.98) {
+      final double edgeHalfSpan = size.width * 0.50 + baseW * 0.16;
+      final double leadingDist = edgeHalfSpan * (1.0 - gatherEased);
+      final double trailingDist =
+          (edgeHalfSpan + baseW * 0.45) * (1.0 - gatherEased * 0.92);
+
+      final double leadAlpha =
+          (gatherT < 0.18
+                  ? gatherT / 0.18
+                  : (gatherT > 0.72 ? (1.0 - gatherT) / 0.28 : 1.0))
+              .clamp(0.0, 1.0) *
+          0.90;
+      final double trailAlpha =
+          (gatherT < 0.22
+                  ? gatherT / 0.22
+                  : (gatherT > 0.62 ? (1.0 - gatherT) / 0.38 : 1.0))
+              .clamp(0.0, 1.0) *
+          0.52;
+
+      final double bankScale = 0.72 + 0.14 * gatherEased;
+      final double bankCharge = gatherT * 0.45;
+
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx - trailingDist, cloudY + 4.0),
+        width: baseW * 0.62,
+        height: baseH * 0.60,
+        rainCharge: bankCharge * 0.6,
+        opacity: trailAlpha,
+        isDark: isDark,
+      );
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx + trailingDist, cloudY + 2.0),
+        width: baseW * 0.58,
+        height: baseH * 0.58,
+        rainCharge: bankCharge * 0.6,
+        opacity: trailAlpha,
+        isDark: isDark,
+      );
+
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx - leadingDist, cloudY + 1.5 * (1.0 - gatherEased)),
+        width: baseW * bankScale,
+        height: baseH * bankScale,
+        rainCharge: bankCharge,
+        opacity: leadAlpha,
+        isDark: isDark,
+      );
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx + leadingDist, cloudY - 1.5 * (1.0 - gatherEased)),
+        width: baseW * (bankScale * 0.96),
+        height: baseH * (bankScale * 0.96),
+        rainCharge: bankCharge,
+        opacity: leadAlpha,
+        isDark: isDark,
+      );
+    }
+
+    // 2. Raindrops pouring directly from the underside of the high cloud
+    if (rainT > 0.01) {
+      final double dropStartY = cloudY + baseH * 0.34;
+
+      const streams = [
+        (-0.14, 0.58, 0.00, 0.92, 0.00),
+        (-0.05, 0.54, 0.28, 1.02, 0.00),
+        (0.05, 0.56, 0.56, 0.98, 0.00),
+        (0.14, 0.60, 0.80, 0.90, 0.05),
+        (-0.10, 0.74, 0.14, 0.88, 0.16),
+        (0.00, 0.84, 0.42, 1.06, 0.16),
+        (0.10, 0.78, 0.68, 0.92, 0.24),
+        (-0.18, 0.68, 0.88, 0.82, 0.36),
+        (0.18, 0.70, 0.34, 0.84, 0.36),
+        (-0.03, 0.87, 0.60, 0.96, 0.48),
+        (0.04, 0.86, 0.08, 0.96, 0.48),
+        (-0.07, 0.66, 0.74, 1.00, 0.62),
+      ];
+
+      for (final (xRel, endFrac, phase, sc, minRain) in streams) {
+        if (rainT < minRain) continue;
+        final appear = ((rainT - minRain) / 0.20).clamp(0.0, 1.0);
+        final t = (loopProgress + phase) % 1.0;
+        final alpha =
+            (t < 0.14 ? t / 0.14 : (t > 0.78 ? (1.0 - t) / 0.22 : 1.0)) *
+            appear *
+            0.92;
+        if (alpha <= 0.01) continue;
+
+        final x = cx + treeSize * xRel;
+        final endY = skyHeadroom + treeSize * endFrac;
+        final y =
+            dropStartY + (endY - dropStartY) * Curves.easeInQuad.transform(t);
+
+        _drawRaindrop(
+          canvas,
+          pos: Offset(x, y),
+          scale: sc,
+          color: waterBright,
+          alpha: alpha,
+        );
+      }
+
+      // 3. Expanding soak ripples at the earth mound once rain reaches the roots
+      if (rainT > 0.12) {
+        final double rippleStrength = ((rainT - 0.12) / 0.35).clamp(0.0, 1.0);
+        for (int i = 0; i < 2; i++) {
+          final rT = (loopProgress + i * 0.5) % 1.0;
+          final eased = Curves.easeOutCubic.transform(rT);
+          final alpha = (1.0 - rT) * 0.56 * rippleStrength;
+          final rx = treeSize * (0.09 + eased * (0.20 + rainT * 0.08));
+          final ry = treeSize * (0.014 + eased * 0.028);
+          final oval = Rect.fromCenter(
+            center: Offset(cx, groundY),
+            width: rx * 2,
+            height: ry * 2,
+          );
+          canvas.drawOval(
+            oval,
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.8 * (1.0 - rT * 0.4)
+              ..color = waterBright.withValues(alpha: alpha),
+          );
+        }
+      }
+    }
+
+    // 4. United central raincloud coalescing high above the crown as the side banks meet
+    final double centerFormT = ((gatherT - 0.38) / 0.62).clamp(0.0, 1.0);
+    if (centerFormT > 0.01) {
+      final double formEased = Curves.easeOutBack
+          .transform(centerFormT)
+          .clamp(0.0, 1.06);
+      final double cloudScale = 0.64 + 0.36 * formEased + rainT * 0.06;
+      final double cloudOpacity =
+          Curves.easeOut.transform(centerFormT).clamp(0.0, 1.0) * 0.96;
+      final double rainCharge = (centerFormT * 0.30 + rainT * 0.70).clamp(
+        0.0,
+        1.0,
+      );
+
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx, cloudY),
+        width: baseW * cloudScale,
+        height: baseH * cloudScale,
+        rainCharge: rainCharge,
+        opacity: cloudOpacity,
+        isDark: isDark,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LivePourPainter oldDelegate) {
+    return oldDelegate.pourProgress != pourProgress ||
+        oldDelegate.loopProgress != loopProgress ||
+        oldDelegate.treeSize != treeSize ||
+        oldDelegate.skyHeadroom != skyHeadroom ||
+        oldDelegate.isDark != isDark;
+  }
+}
+
+/// Finale painter after watering completes:
+/// - Raincloud gently parts into two drifting wisps and dissolves
+/// - A warm golden sunbreak with translucent fanned sunbeams shines onto the reviving tree
+class _CloudClearSunbreakPainter extends CustomPainter {
+  final double progress;
+  final double treeSize;
+  final double skyHeadroom;
+  final bool isDark;
+
+  const _CloudClearSunbreakPainter({
+    required this.progress,
+    required this.treeSize,
+    required this.skyHeadroom,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0.0 || progress >= 1.0) return;
+
+    final cx = size.width * 0.50;
+    const cy = 29.0;
+    final baseW = treeSize * 0.50;
+    const baseH = 46.0;
+
+    // 1. Warm golden sunbreak blooming high between the parting clouds (0.12 -> 1.0)
+    final double sunT = ((progress - 0.12) / 0.88).clamp(0.0, 1.0);
+    if (sunT > 0.0) {
+      final double sunAlpha = sunT < 0.26
+          ? Curves.easeOut.transform(sunT / 0.26)
+          : Curves.easeInOut.transform((1.0 - sunT) / 0.74);
+
+      if (sunAlpha > 0.01) {
+        final sunCenter = Offset(cx, cy + 2.0);
+        final glowRadius = treeSize * (0.20 + sunT * 0.12);
+
+        canvas.drawCircle(
+          sunCenter,
+          glowRadius,
+          Paint()
+            ..shader = RadialGradient(
+              colors: [
+                const Color(0xFFFEF08A).withValues(
+                  alpha: sunAlpha * (isDark ? 0.52 : 0.46),
+                ),
+                const Color(0xFFF59E0B).withValues(
+                  alpha: sunAlpha * (isDark ? 0.22 : 0.18),
+                ),
+                Colors.transparent,
+              ],
+              stops: const [0.0, 0.45, 1.0],
+            ).createShader(
+              Rect.fromCircle(center: sunCenter, radius: glowRadius),
+            ),
+        );
+
+        const rayAngles = [-0.46, -0.22, 0.0, 0.22, 0.46];
+        final rayLength = skyHeadroom + treeSize * (0.48 + sunT * 0.12);
+        for (int i = 0; i < rayAngles.length; i++) {
+          final angle = rayAngles[i];
+          final rayWeight = i == 2 ? 1.0 : (i == 1 || i == 3 ? 0.80 : 0.58);
+          canvas.save();
+          canvas.translate(sunCenter.dx, sunCenter.dy);
+          canvas.rotate(angle);
+
+          final beamPath = Path()
+            ..moveTo(-5.0, 0)
+            ..lineTo(5.0, 0)
+            ..lineTo(24.0, rayLength)
+            ..lineTo(-24.0, rayLength)
+            ..close();
+
+          canvas.drawPath(
+            beamPath,
+            Paint()
+              ..shader = LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(0xFFFDE68A).withValues(
+                    alpha: sunAlpha * rayWeight * (isDark ? 0.24 : 0.22),
+                  ),
+                  const Color(0xFFF59E0B).withValues(
+                    alpha: sunAlpha * rayWeight * (isDark ? 0.08 : 0.07),
+                  ),
+                  Colors.transparent,
+                ],
+                stops: const [0.0, 0.55, 1.0],
+              ).createShader(Rect.fromLTRB(-24, 0, 24, rayLength)),
+          );
+          canvas.restore();
+        }
+      }
+    }
+
+    // 2. Raincloud parting outward toward both screen edges right below the AppBar (0.0 -> 0.72)
+    final double partT = (progress / 0.72).clamp(0.0, 1.0);
+    if (partT < 1.0) {
+      final eased = Curves.easeOutCubic.transform(partT);
+      final double fade = (1.0 - Curves.easeIn.transform(partT)).clamp(
+        0.0,
+        1.0,
+      );
+      final double splitDx = eased * (size.width * 0.46);
+      final double liftDy = eased * 8.0;
+      final double cloudScale = 1.0 - eased * 0.20;
+      final double remainingCharge = (1.0 - eased * 0.85).clamp(0.0, 1.0);
+
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx - splitDx, cy - liftDy),
+        width: baseW * 0.76 * cloudScale,
+        height: baseH * 0.78 * cloudScale,
+        rainCharge: remainingCharge,
+        opacity: fade * 0.88,
+        isDark: isDark,
+      );
+      _drawStylizedCloud(
+        canvas,
+        center: Offset(cx + splitDx, cy - liftDy - 1.5),
+        width: baseW * 0.72 * cloudScale,
+        height: baseH * 0.74 * cloudScale,
+        rainCharge: remainingCharge,
+        opacity: fade * 0.86,
+        isDark: isDark,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CloudClearSunbreakPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.treeSize != treeSize ||
+        oldDelegate.skyHeadroom != skyHeadroom ||
+        oldDelegate.isDark != isDark;
+  }
+}
+
+class _CanopyParticle {
+  final Offset origin;
+  final double vx;
+  final double vy;
+  final double gravity;
+  final double swayAmp;
+  final double swayFreq;
+  final double phase;
+  final double baseRotation;
+  final double rotSpeed;
+  final double size;
+  final Color color;
+  final bool isLeaf;
+  final int birthMs;
+  final int lifeMs;
+
+  const _CanopyParticle({
+    required this.origin,
+    required this.vx,
+    required this.vy,
+    required this.gravity,
+    required this.swayAmp,
+    required this.swayFreq,
+    required this.phase,
+    required this.baseRotation,
+    required this.rotSpeed,
+    required this.size,
+    required this.color,
+    required this.isLeaf,
+    required this.birthMs,
+    required this.lifeMs,
+  });
+}
+
+/// Paints interactive leaf, blossom petal, and glowing firefly bursts from taps & brushes.
+class _CanopyBurstPainter extends CustomPainter {
+  final List<_CanopyParticle> particles;
+  final int nowMs;
+
+  const _CanopyBurstPainter({required this.particles, required this.nowMs});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final p in particles) {
+      final elapsedMs = nowMs - p.birthMs;
+      if (elapsedMs < 0 || elapsedMs >= p.lifeMs) continue;
+
+      final t = elapsedMs / p.lifeMs;
+      final secs = elapsedMs / 1000.0;
+      final alpha = t < 0.14
+          ? t / 0.14
+          : (t > 0.68 ? (1.0 - t) / 0.32 : 1.0);
+      if (alpha <= 0.01) continue;
+
+      // Damped horizontal velocity + gentle sinusoidal flutter
+      final drag = 1.0 - (t * 0.42);
+      final x =
+          p.origin.dx +
+          p.vx * secs * drag +
+          math.sin(secs * p.swayFreq + p.phase) * p.swayAmp * t;
+      final y = p.origin.dy + p.vy * secs + 0.5 * p.gravity * secs * secs;
+
+      if (p.isLeaf) {
+        final rot = p.baseRotation + p.rotSpeed * secs;
+        final sc = (0.75 + 0.25 * math.sin(t * math.pi)) * (p.size / 6.0);
+        canvas.save();
+        canvas.translate(x, y);
+        canvas.rotate(rot);
+        canvas.scale(sc);
+        final path = Path()
+          ..moveTo(0, -6.2)
+          ..quadraticBezierTo(4.6, -1.2, 0, 6.2)
+          ..quadraticBezierTo(-4.6, -1.2, 0, -6.2)
+          ..close();
+        canvas.drawPath(
+          path,
+          Paint()..color = p.color.withValues(alpha: alpha * 0.92),
+        );
+        canvas.restore();
+      } else {
+        // Luminous glowing bokeh firefly / sparkle orb
+        final twinkle = 0.72 + 0.28 * math.sin(secs * 8.0 + p.phase);
+        final a = (alpha * twinkle).clamp(0.0, 1.0);
+        canvas.drawCircle(
+          Offset(x, y),
+          p.size * 2.4,
+          Paint()..color = p.color.withValues(alpha: a * 0.26),
+        );
+        canvas.drawCircle(
+          Offset(x, y),
+          p.size,
+          Paint()..color = p.color.withValues(alpha: a * 0.95),
+        );
+        canvas.drawCircle(
+          Offset(x, y),
+          p.size * 0.45,
+          Paint()..color = Colors.white.withValues(alpha: a * 0.85),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CanopyBurstPainter oldDelegate) => true;
+}
+
+/// Delicate floating "+5" gratitude celebration badge gliding upward above the crown on watering.
+class _RewardFloatPainter extends CustomPainter {
+  final double progress;
+  final double skyHeadroom;
+  final Color accentColor;
+  final bool isDark;
+
+  const _RewardFloatPainter({
+    required this.progress,
+    required this.skyHeadroom,
+    required this.accentColor,
+    required this.isDark,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0.0 || progress >= 1.0) return;
+
+    final alpha = progress < 0.16
+        ? progress / 0.16
+        : (progress > 0.68 ? (1.0 - progress) / 0.32 : 1.0);
+    final easedY = Curves.easeOutCubic.transform(progress);
+    final y = (skyHeadroom + 58.0) - easedY * 44.0;
+    final x = size.width * 0.50;
+
+    // Soft celebratory aura behind the badge
+    canvas.drawCircle(
+      Offset(x, y),
+      22.0 + easedY * 8.0,
+      Paint()..color = accentColor.withValues(alpha: alpha * (isDark ? 0.18 : 0.13)),
+    );
+
+    final textPainter = TextPainter(
+      text: TextSpan(
+        text: '+5',
+        style: TextStyle(
+          color: accentColor.withValues(alpha: alpha),
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.3,
+          shadows: [
+            Shadow(
+              color: (isDark ? Colors.black : Colors.white).withValues(
+                alpha: alpha * 0.55,
+              ),
+              blurRadius: 8,
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+
+    textPainter.paint(
+      canvas,
+      Offset(x - textPainter.width / 2, y - textPainter.height / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _RewardFloatPainter oldDelegate) {
+    return oldDelegate.progress != progress ||
+        oldDelegate.skyHeadroom != skyHeadroom ||
+        oldDelegate.accentColor != accentColor ||
+        oldDelegate.isDark != isDark;
   }
 }

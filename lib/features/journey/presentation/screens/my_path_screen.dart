@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -297,8 +300,8 @@ class MyPathScreen extends ConsumerWidget {
         ? '${selectedSnapshot.watered ? 'Watered' : 'Not watered'} • Score $displayedScore'
         : (isFirstTimeUser && !todayWatered && !isUatOverridden)
         ? (isPro
-              ? 'Share an update or tap Water to grow your tree.'
-              : 'Log a daily check-in or tap Water to grow your tree.')
+              ? 'Share an update or hold Water to grow your tree.'
+              : 'Log a daily check-in or hold Water to grow your tree.')
         : displayedStage.subtitleFor(displayedHydration);
 
     final String journeysSectionTitle = isPro
@@ -323,118 +326,29 @@ class MyPathScreen extends ConsumerWidget {
             // --- 1. GRATITUDE TREE HERO + FULL-BLEED MEMORY STRIP ---
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.only(top: 4.0, bottom: 4.0),
+                padding: const EdgeInsets.only(bottom: 4.0),
                 child: Column(
                   children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20.0),
-                      child: Column(
-                        children: [
-                          GestureDetector(
-                            onTap: openTreeGuide,
-                            child: GratitudeTree(
-                              gratitudeScore: displayedScore,
-                              hydration: displayedHydration,
-                              replayTrigger: replayTrigger,
-                              waterTrigger: waterTrigger,
-                              size: 256.0,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            heroHeadline,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            heroSubtitle,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          const SizedBox(height: 11),
-                          Wrap(
-                            alignment: WrapAlignment.center,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              _TreeStagePill(
-                                stage: displayedStage,
-                                score: displayedScore,
-                                streak: isViewingPast ? 0 : waterStreak,
-                                isDark: isDark,
-                                onTap: openTreeGuide,
-                              ),
-                              if (isViewingPast)
-                                Material(
-                                  color: Colors.transparent,
-                                  child: InkWell(
-                                    onTap: () {
-                                      HapticFeedback.selectionClick();
-                                      ref
-                                          .read(
-                                            selectedTreeDateProvider.notifier,
-                                          )
-                                          .state = null;
-                                    },
-                                    borderRadius: BorderRadius.circular(100),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 14,
-                                        vertical: 7,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: primary.withValues(
-                                          alpha: isDark ? 0.14 : 0.10,
-                                        ),
-                                        borderRadius: BorderRadius.circular(
-                                          100,
-                                        ),
-                                        border: Border.all(
-                                          color: primary.withValues(
-                                            alpha: 0.30,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            'Back to Today',
-                                            style: theme.textTheme.labelMedium
-                                                ?.copyWith(
-                                                  color: primary,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Icon(
-                                            Icons.arrow_forward_rounded,
-                                            size: 14,
-                                            color: primary,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              else
-                                _WaterTreeButton(
-                                  hydration: todayHydration,
-                                  wateredToday: todayWatered,
-                                  isUatOverridden: isUatOverridden,
-                                  effectiveScore: todayScore,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
+                    _GratitudeTreeHero(
+                      displayedScore: displayedScore,
+                      displayedHydration: displayedHydration,
+                      displayedStage: displayedStage,
+                      todayScore: todayScore,
+                      todayHydration: todayHydration,
+                      todayWatered: todayWatered,
+                      isUatOverridden: isUatOverridden,
+                      isViewingPast: isViewingPast,
+                      waterStreak: waterStreak,
+                      replayTrigger: replayTrigger,
+                      waterTrigger: waterTrigger,
+                      heroHeadline: heroHeadline,
+                      heroSubtitle: heroSubtitle,
+                      onOpenGuide: openTreeGuide,
+                      onBackToToday: () {
+                        HapticFeedback.selectionClick();
+                        ref.read(selectedTreeDateProvider.notifier).state =
+                            null;
+                      },
                     ),
                     const SizedBox(height: 14),
 
@@ -2514,46 +2428,226 @@ class _SectionHeader extends StatelessWidget {
   }
 }
 
-/// Calm thematic daily watering pill button directly beneath the Gratitude Tree.
-class _WaterTreeButton extends ConsumerStatefulWidget {
-  final TreeHydration hydration;
-  final bool wateredToday;
+/// Interactive Gratitude Tree Hero uniting:
+/// - Press-and-Hold "Pour" Ritual (works on both the pill button & holding the tree itself)
+/// - Living Canopy tap/brush rustle with localized petals & calm rotating whispers
+class _GratitudeTreeHero extends ConsumerStatefulWidget {
+  final int displayedScore;
+  final TreeHydration displayedHydration;
+  final GratitudeTreeStage displayedStage;
+  final int todayScore;
+  final TreeHydration todayHydration;
+  final bool todayWatered;
   final bool isUatOverridden;
-  final int effectiveScore;
+  final bool isViewingPast;
+  final int waterStreak;
+  final int replayTrigger;
+  final int waterTrigger;
+  final String heroHeadline;
+  final String heroSubtitle;
+  final VoidCallback onOpenGuide;
+  final VoidCallback onBackToToday;
 
-  const _WaterTreeButton({
-    required this.hydration,
-    required this.wateredToday,
+  const _GratitudeTreeHero({
+    required this.displayedScore,
+    required this.displayedHydration,
+    required this.displayedStage,
+    required this.todayScore,
+    required this.todayHydration,
+    required this.todayWatered,
     required this.isUatOverridden,
-    required this.effectiveScore,
+    required this.isViewingPast,
+    required this.waterStreak,
+    required this.replayTrigger,
+    required this.waterTrigger,
+    required this.heroHeadline,
+    required this.heroSubtitle,
+    required this.onOpenGuide,
+    required this.onBackToToday,
   });
 
   @override
-  ConsumerState<_WaterTreeButton> createState() => _WaterTreeButtonState();
+  ConsumerState<_GratitudeTreeHero> createState() => _GratitudeTreeHeroState();
 }
 
-class _WaterTreeButtonState extends ConsumerState<_WaterTreeButton> {
-  bool _isWatering = false;
+class _GratitudeTreeHeroState extends ConsumerState<_GratitudeTreeHero>
+    with SingleTickerProviderStateMixin {
+  static const List<double> _hapticMarks = [0.22, 0.42, 0.56, 0.70, 0.84, 0.94];
 
-  Future<void> _handleWater() async {
-    if (_isWatering) return;
-    HapticFeedback.mediumImpact();
+  static const List<String> _freshWhispers = [
+    'Every small step is taking root.',
+    'Even quiet days count as healing.',
+    'Your roots run deeper than today.',
+    'Slow growth is still real growth.',
+    'Breathe in — you showed up today.',
+    'Kindness to yourself waters everything.',
+    'Notice one gentle thing from today.',
+  ];
 
-    ref.read(treeWaterTriggerProvider.notifier).trigger();
+  static const List<String> _thirstyWhispers = [
+    'Hold the tree or button to pour water.',
+    'A quiet moment of care keeps the canopy lush.',
+  ];
+
+  static const List<String> _dryWhispers = [
+    'Rested branches are always ready to bloom again.',
+    'Hold to revive — watch the green return.',
+  ];
+
+  late final AnimationController _pourController;
+  Timer? _whisperTimer;
+
+  String? _activeWhisper;
+  bool _whisperAccent = false;
+  int _whisperIndex = math.Random().nextInt(_freshWhispers.length);
+  int _nextHapticIdx = 0;
+  bool _isPourHeld = false;
+  bool _pourCompleted = false;
+  bool _isSyncingWater = false;
+  int _rewardTrigger = 0;
+  int _nudgeTrigger = 0;
+
+  bool get _needsWater =>
+      !widget.isViewingPast &&
+      (!widget.todayWatered || widget.todayHydration != TreeHydration.fresh);
+
+  @override
+  void initState() {
+    super.initState();
+    _pourController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1650),
+      reverseDuration: const Duration(milliseconds: 460),
+    )
+      ..addListener(_handlePourTick)
+      ..addStatusListener(_handlePourStatus);
+  }
+
+  @override
+  void didUpdateWidget(covariant _GratitudeTreeHero oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if ((widget.isViewingPast && !oldWidget.isViewingPast) ||
+        (!_needsWater && _isPourHeld)) {
+      _cancelActivePourSilently();
+    }
+  }
+
+  void _cancelActivePourSilently() {
+    _isPourHeld = false;
+    _pourCompleted = false;
+    if (_pourController.value > 0.0) {
+      _pourController.reverse();
+    }
+  }
+
+  void _handlePourTick() {
+    if (!_isPourHeld || _pourCompleted) return;
+    final val = _pourController.value;
+    while (_nextHapticIdx < _hapticMarks.length &&
+        val >= _hapticMarks[_nextHapticIdx]) {
+      _nextHapticIdx++;
+      HapticFeedback.selectionClick();
+    }
+  }
+
+  void _handlePourStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed && !_pourCompleted) {
+      _pourCompleted = true;
+      _isPourHeld = false;
+      HapticFeedback.heavyImpact();
+      _completeWatering();
+    }
+  }
+
+  void _startPourHold({bool fromTree = false}) {
+    if (!_needsWater || _isSyncingWater || _pourCompleted) return;
+    _whisperTimer?.cancel();
+    if (_activeWhisper != null) {
+      setState(() => _activeWhisper = null);
+    }
+    _isPourHeld = true;
+    _nextHapticIdx = 0;
+    if (fromTree && _pourController.value < 0.26) {
+      _pourController.value = 0.26;
+      // Advance haptic index past the head-start mark
+      while (_nextHapticIdx < _hapticMarks.length &&
+          _hapticMarks[_nextHapticIdx] <= 0.26) {
+        _nextHapticIdx++;
+      }
+    }
+    HapticFeedback.lightImpact();
+    _pourController.forward();
+  }
+
+  void _endPourHold() {
+    if (!_isPourHeld) return;
+    _isPourHeld = false;
+    if (_pourCompleted) return;
+
+    final held = _pourController.value;
+    _pourController.reverse();
+
+    if (held > 0.0 && held < 0.98) {
+      if (held < 0.25) {
+        setState(() => _nudgeTrigger++);
+        _showWhisper(
+          'Hold a moment to gather rain clouds',
+          accent: true,
+          duration: const Duration(milliseconds: 2500),
+        );
+      } else {
+        _showWhisper(
+          'Keep holding to let the rain fall',
+          accent: true,
+          duration: const Duration(milliseconds: 2400),
+        );
+      }
+    }
+  }
+
+  Future<void> _completeWatering() async {
+    final wasDry = widget.todayHydration == TreeHydration.dry;
 
     if (widget.isUatOverridden) {
+      setState(() => _rewardTrigger++);
+      ref.read(treeWaterTriggerProvider.notifier).trigger();
+      _showWhisper(
+        wasDry
+            ? 'Your tree is coming back to life.'
+            : 'Nourished — +5 gratitude rooted today.',
+        accent: true,
+        duration: const Duration(milliseconds: 3600),
+      );
       ref.read(uatTreeHydrationProvider.notifier).state = 'fresh';
-      final nextScore = (widget.effectiveScore + 5).clamp(0, 100);
+      final nextScore = (widget.todayScore + 5).clamp(0, 100);
       ref.read(uatGratitudeScoreProvider.notifier).state = nextScore;
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      if (mounted) {
+        _pourController.value = 0.0;
+        _pourCompleted = false;
+      }
       return;
     }
 
-    setState(() => _isWatering = true);
+    setState(() => _isSyncingWater = true);
     try {
       await ref.read(authProvider.notifier).waterGratitudeTree();
       ref.invalidate(treeHistoryProvider);
+      if (mounted) {
+        setState(() => _rewardTrigger++);
+        ref.read(treeWaterTriggerProvider.notifier).trigger();
+        _showWhisper(
+          wasDry
+              ? 'Your tree is coming back to life.'
+              : 'Nourished — +5 gratitude rooted today.',
+          accent: true,
+          duration: const Duration(milliseconds: 3600),
+        );
+      }
     } catch (_) {
       if (mounted) {
+        _whisperTimer?.cancel();
+        setState(() => _activeWhisper = null);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
@@ -2565,10 +2659,231 @@ class _WaterTreeButtonState extends ConsumerState<_WaterTreeButton> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isWatering = false);
+        _pourController.value = 0.0;
+        setState(() {
+          _isSyncingWater = false;
+          _pourCompleted = false;
+        });
       }
     }
   }
+
+  void _showWhisper(
+    String text, {
+    bool accent = false,
+    Duration duration = const Duration(milliseconds: 3200),
+  }) {
+    _whisperTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _activeWhisper = text;
+      _whisperAccent = accent;
+    });
+    _whisperTimer = Timer(duration, () {
+      if (mounted) {
+        setState(() => _activeWhisper = null);
+      }
+    });
+  }
+
+  void _handleCanopyInteract() {
+    if (widget.isViewingPast) return;
+    final List<String> pool = widget.displayedHydration == TreeHydration.dry
+        ? _dryWhispers
+        : widget.displayedHydration == TreeHydration.thirsty
+        ? _thirstyWhispers
+        : _freshWhispers;
+    final text = pool[_whisperIndex % pool.length];
+    _whisperIndex++;
+    _showWhisper(text);
+  }
+
+  void _handleWateredTodayTap() {
+    HapticFeedback.selectionClick();
+    setState(() => _nudgeTrigger++);
+    _showWhisper(
+      'Watered today — tap or brush the leaves anytime.',
+      duration: const Duration(milliseconds: 2800),
+    );
+  }
+
+  @override
+  void dispose() {
+    _whisperTimer?.cancel();
+    _pourController.removeListener(_handlePourTick);
+    _pourController.removeStatusListener(_handlePourStatus);
+    _pourController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final waterBlue = isDark
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF0284C7);
+
+    final String subtitleText = _activeWhisper ?? widget.heroSubtitle;
+    final Color subtitleColor = _activeWhisper != null
+        ? (_whisperAccent
+              ? waterBlue
+              : theme.colorScheme.onSurface.withValues(alpha: 0.86))
+        : theme.colorScheme.onSurfaceVariant;
+
+    return Column(
+      children: [
+        GratitudeTree(
+          gratitudeScore: widget.displayedScore,
+          hydration: widget.displayedHydration,
+          replayTrigger: widget.replayTrigger,
+          waterTrigger: widget.waterTrigger,
+          size: 256.0,
+          pourProgress: _pourController,
+          canHoldToPour: _needsWater && !_isSyncingWater,
+          onPourHoldStart: () => _startPourHold(fromTree: true),
+          onPourHoldEnd: _endPourHold,
+          onCanopyInteract: _handleCanopyInteract,
+          rewardTrigger: _rewardTrigger,
+          nudgeTrigger: _nudgeTrigger,
+        ),
+        const SizedBox(height: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20.0),
+          child: Column(
+            children: [
+              Text(
+                widget.heroHeadline,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const SizedBox(height: 3),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, anim) => FadeTransition(
+                  opacity: anim,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 0.14),
+                      end: Offset.zero,
+                    ).animate(anim),
+                    child: child,
+                  ),
+                ),
+                child: Text(
+                  subtitleText,
+                  key: ValueKey<String>(subtitleText),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: subtitleColor,
+                    fontWeight: _activeWhisper != null
+                        ? FontWeight.w500
+                        : FontWeight.w400,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 11),
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _TreeStagePill(
+                    stage: widget.displayedStage,
+                    score: widget.displayedScore,
+                    streak: widget.isViewingPast ? 0 : widget.waterStreak,
+                    isDark: isDark,
+                    onTap: widget.onOpenGuide,
+                  ),
+                  if (widget.isViewingPast)
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: widget.onBackToToday,
+                        borderRadius: BorderRadius.circular(100),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: primary.withValues(
+                              alpha: isDark ? 0.14 : 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(100),
+                            border: Border.all(
+                              color: primary.withValues(alpha: 0.30),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Back to Today',
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 14,
+                                color: primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    _HoldToWaterButton(
+                      hydration: widget.todayHydration,
+                      needsWater: _needsWater,
+                      isSyncing: _isSyncingWater,
+                      pourProgress: _pourController,
+                      onHoldStart: _startPourHold,
+                      onHoldEnd: _endPourHold,
+                      onWateredTodayTap: _handleWateredTodayTap,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Tactile press-and-hold "Pour" pill button beneath the Gratitude Tree.
+/// Sweeps with a luminous sky-blue liquid wave as you hold and releases a dew shimmer
+/// if tapped after today's watering is complete.
+class _HoldToWaterButton extends StatelessWidget {
+  final TreeHydration hydration;
+  final bool needsWater;
+  final bool isSyncing;
+  final Animation<double> pourProgress;
+  final VoidCallback onHoldStart;
+  final VoidCallback onHoldEnd;
+  final VoidCallback onWateredTodayTap;
+
+  const _HoldToWaterButton({
+    required this.hydration,
+    required this.needsWater,
+    required this.isSyncing,
+    required this.pourProgress,
+    required this.onHoldStart,
+    required this.onHoldEnd,
+    required this.onWateredTodayTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2580,87 +2895,216 @@ class _WaterTreeButtonState extends ConsumerState<_WaterTreeButton> {
     final freshGreen = isDark
         ? const Color(0xFF4ADE80)
         : const Color(0xFF16A34A);
-    final needsWater =
-        !widget.wateredToday || widget.hydration != TreeHydration.fresh;
 
-    if (!needsWater) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        decoration: BoxDecoration(
-          color: freshGreen.withValues(alpha: isDark ? 0.12 : 0.09),
+    if (!needsWater && !isSyncing) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onWateredTodayTap,
           borderRadius: BorderRadius.circular(100),
-          border: Border.all(
-            color: freshGreen.withValues(alpha: isDark ? 0.30 : 0.24),
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.water_drop_rounded, size: 13, color: waterBlue),
-            const SizedBox(width: 6),
-            Text(
-              'Watered today',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: freshGreen,
-                fontWeight: FontWeight.w600,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6.5),
+            decoration: BoxDecoration(
+              color: freshGreen.withValues(alpha: isDark ? 0.12 : 0.09),
+              borderRadius: BorderRadius.circular(100),
+              border: Border.all(
+                color: freshGreen.withValues(alpha: isDark ? 0.30 : 0.24),
               ),
             ),
-          ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.water_drop_rounded, size: 13, color: waterBlue),
+                const SizedBox(width: 6),
+                Text(
+                  'Watered today',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: freshGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }
 
-    final isDry = widget.hydration == TreeHydration.dry;
-    final label = isDry ? 'Revive Tree' : 'Water Tree';
+    final isDry = hydration == TreeHydration.dry;
+    final idleLabel = isDry ? 'Hold to Revive' : 'Hold to Water';
 
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _isWatering ? null : _handleWater,
-        borderRadius: BorderRadius.circular(100),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: isDry
-                ? waterBlue
-                : waterBlue.withValues(alpha: isDark ? 0.16 : 0.11),
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(
-              color: waterBlue.withValues(alpha: isDry ? 1.0 : 0.38),
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_isWatering)
-                SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: isDry ? Colors.white : waterBlue,
-                  ),
-                )
-              else
-                Icon(
-                  Icons.water_drop_rounded,
-                  size: 15,
-                  color: isDry ? Colors.white : waterBlue,
-                ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: isDry ? Colors.white : waterBlue,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.1,
+    return AnimatedBuilder(
+      animation: pourProgress,
+      builder: (context, _) {
+        final p = pourProgress.value.clamp(0.0, 1.0);
+        final bool isPouring = p > 0.02;
+        final bool isGathering = isPouring && p < 0.36;
+        final Color fgColor = (p > 0.42 || isSyncing)
+            ? Colors.white
+            : waterBlue;
+        final String label = isSyncing
+            ? 'Nourishing…'
+            : isGathering
+            ? 'Gathering…'
+            : isPouring
+            ? 'Raining…'
+            : idleLabel;
+        final IconData activeIcon = isGathering
+            ? Icons.cloud_rounded
+            : Icons.water_drop_rounded;
+
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: isSyncing ? null : (_) => onHoldStart(),
+          onTapUp: isSyncing ? null : (_) => onHoldEnd(),
+          onTapCancel: isSyncing ? null : onHoldEnd,
+          child: AnimatedScale(
+            scale: isPouring ? 0.965 : 1.0,
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutCubic,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(100),
+                boxShadow: isPouring || isDry
+                    ? [
+                        BoxShadow(
+                          color: waterBlue.withValues(
+                            alpha: isPouring
+                                ? (0.22 + p * 0.22)
+                                : (isDark ? 0.16 : 0.12),
+                          ),
+                          blurRadius: isPouring ? 14 : 8,
+                          spreadRadius: isPouring ? 1 : 0,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(100),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Base capsule
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: waterBlue.withValues(
+                            alpha: isDry
+                                ? (isDark ? 0.24 : 0.16)
+                                : (isDark ? 0.15 : 0.10),
+                          ),
+                          borderRadius: BorderRadius.circular(100),
+                        ),
+                      ),
+                    ),
+                    // Sweeping luminous liquid fill
+                    if (p > 0.0 || isSyncing)
+                      Positioned.fill(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: isSyncing ? 1.0 : p,
+                            heightFactor: 1.0,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: isDark
+                                      ? const [
+                                          Color(0xFF0284C7),
+                                          Color(0xFF38BDF8),
+                                          Color(0xFF7DD3FC),
+                                        ]
+                                      : const [
+                                          Color(0xFF0369A1),
+                                          Color(0xFF0284C7),
+                                          Color(0xFF38BDF8),
+                                        ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    // Border overlay so edge stays crisp above liquid fill
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(100),
+                          border: Border.all(
+                            color: waterBlue.withValues(
+                              alpha: isDry || isPouring ? 0.85 : 0.42,
+                            ),
+                            width: isDry ? 1.25 : 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Foreground icon & label (keeps stable pill width across state swaps)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 15,
+                        vertical: 8,
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          // Invisible width anchor so pill never jitters when text changes
+                          Opacity(
+                            opacity: 0.0,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(width: 15),
+                                const SizedBox(width: 6),
+                                Text(
+                                  idleLabel,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 0.1,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (isSyncing)
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  activeIcon,
+                                  size: 15,
+                                  color: fgColor,
+                                ),
+                              const SizedBox(width: 6),
+                              Text(
+                                label,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: fgColor,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
