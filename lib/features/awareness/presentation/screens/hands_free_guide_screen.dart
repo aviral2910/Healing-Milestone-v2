@@ -158,19 +158,32 @@ class _HandsFreeGuideScreenState extends ConsumerState<HandsFreeGuideScreen> {
             padding: const EdgeInsets.only(right: 12),
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                backgroundColor: primary.withValues(alpha: 0.12),
-                foregroundColor: primary,
-                side: BorderSide(color: primary.withValues(alpha: 0.4)),
+                backgroundColor: (theme.brightness == Brightness.dark
+                        ? const Color(0xFFEF4444)
+                        : const Color(0xFFDC2626))
+                    .withValues(
+                      alpha: theme.brightness == Brightness.dark ? 0.12 : 0.08,
+                    ),
+                foregroundColor: theme.brightness == Brightness.dark
+                    ? const Color(0xFFEF4444)
+                    : const Color(0xFFDC2626),
+                side: BorderSide(
+                  color: (theme.brightness == Brightness.dark
+                          ? const Color(0xFFEF4444)
+                          : const Color(0xFFDC2626))
+                      .withValues(alpha: 0.55),
+                  width: 1.2,
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
                 ),
               ),
               onPressed: () => launchEmergencyDialer(context, emergencyNumber),
-              icon: const Icon(Icons.call_outlined, size: 16),
+              icon: const Icon(Icons.call_rounded, size: 16),
               label: Text(
                 'SOS $emergencyNumber',
-                style: const TextStyle(fontWeight: FontWeight.w700),
+                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
           ),

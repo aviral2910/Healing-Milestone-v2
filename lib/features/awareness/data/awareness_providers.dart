@@ -401,10 +401,25 @@ void showEmergencySosSheet(BuildContext context, WidgetRef ref) {
                 SizedBox(
                   width: double.infinity,
                   height: 54,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: primary,
-                      foregroundColor: theme.colorScheme.onPrimary,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: (theme.brightness == Brightness.dark
+                              ? const Color(0xFFEF4444)
+                              : const Color(0xFFDC2626))
+                          .withValues(
+                            alpha:
+                                theme.brightness == Brightness.dark ? 0.14 : 0.08,
+                          ),
+                      foregroundColor: theme.brightness == Brightness.dark
+                          ? const Color(0xFFEF4444)
+                          : const Color(0xFFDC2626),
+                      side: BorderSide(
+                        color: (theme.brightness == Brightness.dark
+                                ? const Color(0xFFEF4444)
+                                : const Color(0xFFDC2626))
+                            .withValues(alpha: 0.6),
+                        width: 1.3,
+                      ),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(16),
                       ),

@@ -1,9 +1,12 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/awareness_providers.dart';
 import '../../data/awareness_readiness.dart';
 import '../../data/awareness_strings.dart';
 import '../../domain/emergency_guide_model.dart';
+import '../widgets/badge_unlock_celebration.dart';
 
 class EmergencyQuizScreen extends ConsumerStatefulWidget {
   final EmergencyGuide guide;
@@ -16,11 +19,19 @@ class EmergencyQuizScreen extends ConsumerStatefulWidget {
 }
 
 class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
+  final math.Random _rng = math.Random();
+  List<List<int>> _optionPermutations = const [];
   int _currentIndex = 0;
   int? _selectedOption;
   int _correctCount = 0;
   bool _isFinished = false;
   bool _needsSignInToSave = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initShuffledOptions(_allQuestions);
+  }
 
   List<EmergencyQuizQuestion> get _allQuestions {
     final lang = ref.read(awarenessProvider).language;
@@ -31,12 +42,52 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
     ];
   }
 
-  void _selectOption(int index) {
+  void _initShuffledOptions(List<EmergencyQuizQuestion> questions) {
+    final perms = <List<int>>[];
+    int? prevCorrectPos;
+
+    for (final q in questions) {
+      final count = q.options.length;
+      final perm = List<int>.generate(count, (i) => i);
+      if (count > 1) {
+        perm.shuffle(_rng);
+        // Avoid repeating the exact same answer slot back-to-back
+        if (count >= 3 &&
+            prevCorrectPos != null &&
+            perm.indexOf(q.correctIndex) == prevCorrectPos) {
+          final currentPos = perm.indexOf(q.correctIndex);
+          final candidates = [
+            for (int i = 0; i < count; i++)
+              if (i != currentPos) i,
+          ];
+          final swapPos = candidates[_rng.nextInt(candidates.length)];
+          final tmp = perm[currentPos];
+          perm[currentPos] = perm[swapPos];
+          perm[swapPos] = tmp;
+        }
+      }
+      prevCorrectPos = perm.indexOf(q.correctIndex);
+      perms.add(perm);
+    }
+    _optionPermutations = perms;
+  }
+
+  List<int> _permutationFor(int questionIndex, EmergencyQuizQuestion q) {
+    if (questionIndex < _optionPermutations.length &&
+        _optionPermutations[questionIndex].length == q.options.length) {
+      return _optionPermutations[questionIndex];
+    }
+    return List<int>.generate(q.options.length, (i) => i);
+  }
+
+  void _selectOption(int displayIndex) {
     if (_selectedOption != null) return;
     final question = _allQuestions[_currentIndex];
+    final perm = _permutationFor(_currentIndex, question);
+    final originalIndex = perm[displayIndex];
     setState(() {
-      _selectedOption = index;
-      if (index == question.correctIndex) {
+      _selectedOption = displayIndex;
+      if (originalIndex == question.correctIndex) {
         _correctCount++;
       }
     });
@@ -52,7 +103,13 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
     } else {
       final passedAll = _correctCount == questions.length;
       bool needsSignIn = false;
+      ReadinessBadge? newlyUnlockedBadge;
       if (passedAll) {
+        final beforeCompleted = ref.read(awarenessProvider).completedGuideIds;
+        final previouslyUnlockedIds = readinessBadges
+            .where((b) => b.isUnlocked(beforeCompleted))
+            .map((b) => b.id)
+            .toSet();
         final saved = await ref
             .read(awarenessProvider.notifier)
             .markGuideCompleted(
@@ -61,16 +118,45 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
               totalQuestions: questions.length,
             );
         needsSignIn = !saved;
+        if (saved) {
+          final afterCompleted = ref.read(awarenessProvider).completedGuideIds;
+          newlyUnlockedBadge = readinessBadges
+              .cast<ReadinessBadge?>()
+              .firstWhere(
+                (b) =>
+                    !previouslyUnlockedIds.contains(b!.id) &&
+                    b.isUnlocked(afterCompleted),
+                orElse: () => null,
+              );
+        }
       }
       if (!mounted) return;
       setState(() {
         _isFinished = true;
         _needsSignInToSave = needsSignIn;
       });
+      if (newlyUnlockedBadge != null) {
+        final state = ref.read(awarenessProvider);
+        final totalGuides = ref
+            .read(awarenessContentProvider)
+            .guidesFor(state.language)
+            .length;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          BadgeUnlockCelebration.show(
+            context,
+            badge: newlyUnlockedBadge!,
+            language: state.language,
+            completedGuides: state.completedGuideIds.length,
+            totalGuides: totalGuides,
+          );
+        });
+      }
     }
   }
 
   void _retryQuiz() {
+    _initShuffledOptions(_allQuestions);
     setState(() {
       _currentIndex = 0;
       _selectedOption = null;
@@ -160,9 +246,13 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
                   style: theme.textTheme.titleLarge,
                 ),
                 const SizedBox(height: 20),
-                ...List.generate(question.options.length, (index) {
+                ...List.generate(
+                  _permutationFor(_currentIndex, question).length,
+                  (index) {
+                  final perm = _permutationFor(_currentIndex, question);
+                  final originalIndex = perm[index];
                   final isSelected = _selectedOption == index;
-                  final isCorrect = index == question.correctIndex;
+                  final isCorrect = originalIndex == question.correctIndex;
                   final letter = String.fromCharCode(65 + index);
 
                   return Padding(
@@ -214,7 +304,7 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                question.options[index],
+                                question.options[originalIndex],
                                 style: theme.textTheme.bodyMedium,
                               ),
                             ),
@@ -346,37 +436,64 @@ class _EmergencyQuizScreenState extends ConsumerState<EmergencyQuizScreen> {
                   scale: scale,
                   child: child,
                 ),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.14),
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: primary.withValues(alpha: 0.45)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: primary.withValues(alpha: 0.22),
-                        blurRadius: 14,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      final totalGuides = ref
+                          .read(awarenessContentProvider)
+                          .guidesFor(state.language)
+                          .length;
+                      BadgeUnlockCelebration.show(
+                        context,
+                        badge: unlockedBadge,
+                        language: state.language,
+                        completedGuides: state.completedGuideIds.length,
+                        totalGuides: totalGuides,
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(unlockedBadge.icon, size: 18, color: primary),
-                      const SizedBox(width: 8),
-                      Text(
-                        state.language == AwarenessLanguage.hi
-                            ? 'बैज अनलॉक: ${unlockedBadge.title(state.language)}'
-                            : 'Badge Unlocked: ${unlockedBadge.title(state.language)}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: primary,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      decoration: BoxDecoration(
+                        color: primary.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(24),
+                        border:
+                            Border.all(color: primary.withValues(alpha: 0.45)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: primary.withValues(alpha: 0.22),
+                            blurRadius: 14,
+                          ),
+                        ],
                       ),
-                    ],
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(unlockedBadge.icon, size: 18, color: primary),
+                          const SizedBox(width: 8),
+                          Text(
+                            state.language == AwarenessLanguage.hi
+                                ? 'बैज अनलॉक: ${unlockedBadge.title(state.language)}'
+                                : 'Badge Unlocked: ${unlockedBadge.title(state.language)}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: primary,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.auto_awesome_rounded,
+                            size: 14,
+                            color: primary,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),

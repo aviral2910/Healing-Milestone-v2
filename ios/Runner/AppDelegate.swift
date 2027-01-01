@@ -12,5 +12,21 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let screenChannel = FlutterMethodChannel(
+      name: "com.genesisapps.healingmilestones/screen",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    screenChannel.setMethodCallHandler { call, result in
+      if call.method == "setKeepScreenOn" {
+        let args = call.arguments as? [String: Any]
+        let enabled = args?["enabled"] as? Bool ?? false
+        DispatchQueue.main.async {
+          UIApplication.shared.isIdleTimerDisabled = enabled
+        }
+        result(true)
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }
